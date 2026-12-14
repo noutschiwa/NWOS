@@ -1,0 +1,38 @@
+plugins {
+    id "com.android.application"
+    id "com.chaquo.python"
+}
+
+android {
+    namespace "local.nwos.mobile"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "local.nwos.mobile"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "0.2.0"
+        ndk {
+            abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir("../../python")
+            include("nwos_mobile.py", "nwos_portable/**")
+            exclude("**/__pycache__/**", "**/*.pyc")
+        }
+    }
+}

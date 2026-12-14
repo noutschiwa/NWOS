@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>NWOS.Host</RootNamespace>
+
+    <OutputType>Exe</OutputType>
+    <IsAotCompatible>true</IsAotCompatible>
+
+    <UserSecretsId>nwos-host</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NWOS.Contracts\NWOS.Contracts.csproj" />
+    <ProjectReference Include="..\..\NWOS-KISysteme\NWOS.Cardinal\NWOS.Cardinal.csproj" />
+    <ProjectReference Include="..\NWOS.ConfigSetup\NWOS.ConfigSetup.csproj" />
+    <ProjectReference Include="..\NWOS.Settings\NWOS.Settings.csproj" />
+    <ProjectReference Include="..\NWOS.DesktopShell\NWOS.DesktopShell.csproj" />
+    <ProjectReference Include="..\NWOS.Widgets\NWOS.Widgets.csproj" />
+    <ProjectReference Include="..\..\NWOS-KISysteme\NWOS.Alice\NWOS.Alice.csproj" />
+    <ProjectReference Include="..\..\NWOS-KISysteme\NWOS.Marc\NWOS.Marc.csproj" />
+    <ProjectReference Include="..\..\NWOS-KISysteme\NWOS.Alya\NWOS.Alya.csproj" />
+    <ProjectReference Include="..\NWOS.SystemCenter\NWOS.SystemCenter.csproj" />
+    <ProjectReference Include="..\NWOS.Ipc\NWOS.Ipc.csproj" />
+  </ItemGroup>
+
+</Project>

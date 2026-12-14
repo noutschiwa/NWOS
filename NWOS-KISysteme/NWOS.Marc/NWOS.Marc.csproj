@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>NWOS.Marc</RootNamespace>
+    <!--
+      Der OpenAI-Client wird ausschließlich für den expliziten marc.chat-Dialog genutzt.
+      Chatnachrichten führen keine Datei-, Prozess- oder Systemeinstellungen-Aktionen aus.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NWOS.Contracts\NWOS.Contracts.csproj" />
+    <ProjectReference Include="..\NWOS.AI\NWOS.AI.csproj" />
+  </ItemGroup>
+
+</Project>

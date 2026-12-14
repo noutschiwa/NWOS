@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nwos.local/schemas/module-message.schema.json",
+  "title": "NWOS module message",
+  "type": "object",
+  "required": [
+    "MessageId",
+    "SourceModuleId",
+    "TargetModuleId",
+    "MessageType",
+    "PayloadJson",
+    "RequiredScope",
+    "CreatedAt",
+    "SchemaVersion"
+  ],
+  "properties": {
+    "MessageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "SourceModuleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "TargetModuleId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "MessageType": {
+      "type": "string",
+      "minLength": 1
+    },
+    "PayloadJson": {
+      "type": "string"
+    },
+    "RequiredScope": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 127
+    },
+    "CreatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "SchemaVersion": {
+      "type": "integer",
+      "const": 1
+    }
+  },
+  "additionalProperties": false
+}
