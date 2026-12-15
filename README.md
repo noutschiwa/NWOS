@@ -1,42 +1,85 @@
 # NWOS (Next-Gen Windows Operating Shell)
 
-`NWOS-Setup.bat` startet den gebündelten PC-Installer. Dieser installiert und
-öffnet die vollständige NWOS-Windows-Oberfläche mit Taskleiste, App-Hub und
-Systemmenüs. Setup startet nicht die separate einfache Portable-Demo-App. Die
-WPF-Oberfläche und Cardinal werden mit ihrem Windows-Laufzeitpaket ausgeliefert;
-auf dem Ziel-PC muss .NET deshalb nicht separat installiert sein. Der
-Installer-Build benötigt weiterhin das .NET SDK. Die vollständige Umstellung
-der Desktop-Oberfläche auf Java/Python ist noch nicht abgeschlossen.
+## Wichtigste Befehle für normale Nutzer
+
+Alle Befehle im Projektordner ausführen, in dem `NWOS-Setup.bat` und `Setup.exe` liegen.
+
+| Aufgabe | Befehl / Weg |
+| --- | --- |
+| Vollständige Windows-Oberfläche installieren oder aktualisieren | `NWOS-Setup.bat` |
+| NWOS starten | Desktop-/Startmenü-Verknüpfung **NWOS** oder `%LOCALAPPDATA%\Programs\NWOS\Start-NWOS.bat` |
+| Auf Update prüfen, aktualisieren oder lokal neu installieren | In NWOS: **Master-Button → Update** |
+| NWOS deinstallieren | `Setup.exe --uninstall` (bei älterer Quellinstallation: `NWOS-Uninstall.bat`) |
+| Portable Python-Version installieren | `Setup.exe --portable` |
+| Lokale KI mit Ollama einrichten | `NWOS-Setup.bat --with-local-ai` |
+| Anderes lokales KI-Modell wählen | `NWOS-Setup.bat --with-local-ai --local-ai-model qwen2.5-coder:7b` |
+| Lokale KI-Prüfung überspringen | `NWOS-Setup.bat --without-local-ai` |
+
+## Aktueller Stand
+
+NWOS VPT3 ist eine vollständige Windows-Desktop-Shell mit WPF-Taskleiste,
+App-Hub, Widgets, Smart Boxes, Geräteprofilen, Master-Menü und KI-Modulen. Die
+WPF-Oberfläche und Cardinal werden mit ihrer Windows-Laufzeit ausgeliefert; auf
+dem Ziel-PC muss .NET deshalb nicht separat installiert sein. Der Installer-Build
+benötigt weiterhin das .NET SDK.
+
+Die lokale Version steht im Format
+`VPT<Prototyp> <Update>.<Unterupdate>.<Admin>.<Bugfix>` in `version.txt`
+(derzeit `VPT3 3.5.1.2`) und wird bei der Installation nach
+`%LOCALAPPDATA%\Programs\NWOS\version.txt`,
+`%LOCALAPPDATA%\Programs\NWOS\Application\version.txt` sowie
+`%LOCALAPPDATA%\NWOS\version.txt` geschrieben. Das Master-Menü enthält unter
+**Neu starten** und **Herunterfahren** die Schaltfläche **Update**. Sie vergleicht
+die lokale Version mit dem Repository `noutschiwa/NWOS` (Branch `main`):
+
+- Ist auf GitHub eine neuere Version vorhanden, wird das GitHub-Archiv
+  heruntergeladen, die alte Installation ersetzt und die lokale Version
+  aktualisiert.
+- Ist keine neuere Version vorhanden, wird NWOS lokal neu installiert; die
+  Versionsnummer bleibt unverändert. Dafür wird der zuletzt verwendete lokale
+  `Setup.exe`-Pfad aus `%LOCALAPPDATA%\NWOS\update-source.txt` genutzt, mit
+  Fallback auf einen gleichen GitHub-Stand.
+
+Protokoll und Fehlermeldungen des Updates liegen unter
+`%LOCALAPPDATA%\NWOS\update.log` und `%LOCALAPPDATA%\NWOS\update-result.txt`.
+Der Quellcode-Updater `AutoUpdate` nutzt dasselbe Repository und dieselbe
+Versionsprüfung.
 
 Der portable Python/Cardinal-Kern stellt zusätzlich eine responsive lokale
 Browseroberfläche für PC, Laptop, Tablet und Handy bereit. Er kann bei Bedarf
 mit `Setup.exe --portable` separat installiert werden. Das langfristige Ziel
-eines eigenständigen NWOS-Betriebssystems ist noch nicht erreicht.
-Der Python-Kern enthält jetzt außerdem das persistente Cardinal-Uhr-Widget mit
-dem bestehenden NWOS-Nachrichtenvertrag sowie die Desktop-Shell-Cardinal-
-Funktionen für Icon-Sichtbarkeit, Smart Boxes und lokale Dateinamensuche.
-Alya ist ebenfalls portiert, einschließlich ihrer optionalen, per Scope
-geschützten OpenAI-Chat-Verbindung. Die komplette Taskleiste/WPF-Oberfläche und
-weitere Cardinal-Module sind weiterhin nicht portiert. Marc unterstützt im
-Python-Kern nun Ordnererstellung, Dateiumbenennung, Dateiorganisation und den
-optional konfigurierten Chat. App-Starts werden erst nach ausdrücklicher
-Bestätigung in der lokalen Oberfläche ausgeführt. Auch Schließen ist nur für
-aktive, von NWOS gestartete Apps möglich: Die lokale Oberfläche zeigt diese an
-und verlangt für jede Schließanfrage eine Bestätigung. Zuerst wird ein
-geordnetes Beenden versucht, nach fünf Sekunden folgt nötigenfalls das
-erzwungene Ende. Das Python-System Center liefert echte Prozess-, CPU-,
-Speicher- und Datenträgerdaten und bereinigt ausschließlich alte Dateien direkt
-im Temp-Ordner, nicht rekursiv. Autostart-Einträge des aktuellen Windows-
-Benutzers lassen sich reversibel verwalten; Änderungen sind auf die lokale
-Oberfläche mit ausdrücklicher Bestätigung beschränkt. Gewöhnliche Portable-IPC
-erhält dafür keinen `SYSTEM_CHANGE`-Scope. Die responsive lokale Oberfläche
-zeigt Prozess- und Systemdaten und verlangt vor der Temp-Bereinigung eine
-explizite Bestätigung.
+eines eigenständigen NWOS-Betriebssystems ist noch nicht erreicht. Die
+vollständige Umstellung der Desktop-Oberfläche auf Java/Python ist noch nicht
+abgeschlossen.
+
+Der Python-Kern enthält das persistente Cardinal-Uhr-Widget mit dem bestehenden
+NWOS-Nachrichtenvertrag sowie die Desktop-Shell-Cardinal-Funktionen für
+Icon-Sichtbarkeit, Smart Boxes und lokale Dateinamensuche. Alya ist ebenfalls
+portiert, einschließlich ihrer optionalen, per Scope geschützten
+OpenAI-Chat-Verbindung. Die komplette Taskleiste/WPF-Oberfläche und weitere
+Cardinal-Module sind weiterhin nicht portiert. Marc unterstützt im Python-Kern
+Ordnererstellung, Dateiumbenennung, Dateiorganisation und den optional
+konfigurierten Chat. App-Starts werden erst nach ausdrücklicher Bestätigung in
+der lokalen Oberfläche ausgeführt. Auch Schließen ist nur für aktive, von NWOS
+gestartete Apps möglich: Die lokale Oberfläche zeigt diese an und verlangt für
+jede Schließanfrage eine Bestätigung. Zuerst wird ein geordnetes Beenden
+versucht, nach fünf Sekunden folgt nötigenfalls das erzwungene Ende.
+
+Das Python-System Center liefert echte Prozess-, CPU-, Speicher- und
+Datenträgerdaten und bereinigt ausschließlich alte Dateien direkt im Temp-Ordner,
+nicht rekursiv. Autostart-Einträge des aktuellen Windows-Benutzers lassen sich
+reversibel verwalten; Änderungen sind auf die lokale Oberfläche mit
+ausdrücklicher Bestätigung beschränkt. Gewöhnliche Portable-IPC erhält dafür
+keinen `SYSTEM_CHANGE`-Scope. Die responsive lokale Oberfläche zeigt Prozess-
+und Systemdaten und verlangt vor der Temp-Bereinigung eine explizite
+Bestätigung.
+
 Als Migrationsschritt kann der Python-Kern unter Windows mit
 `NWOS_ENABLE_WINDOWS_NAMED_PIPE=1` den bestehenden Cardinal-Pipe-Vertrag
-bereitstellen. Das ist derzeit nur für Integrationstests gedacht: der Python-
-Kern deckt noch nicht alle Desktop-Module ab und ersetzt weder den Standardstart
-noch die vollständige Taskleiste.
+bereitstellen. Das ist derzeit nur für Integrationstests gedacht: Der Python-Kern
+deckt noch nicht alle Desktop-Module ab und ersetzt weder den Standardstart noch
+die vollständige Taskleiste.
+
 Das Android-Paket enthält ebenfalls den portablen Python/Cardinal-Kern und
 öffnet seine lokale Browseroberfläche in einer nativen Android-App. Es benötigt
 Android 7.0+ (API 24+) und unterstützt arm64-Geräte sowie x86_64-Emulatoren.
@@ -50,11 +93,13 @@ Die bestehende vollständige NWOS-Desktop-Shell bleibt eine Windows-WPF-Anwendun
 Ihre Geräteprofile betreffen nur diese Windows-Oberfläche; Android wird von der
 separaten mobilen NWOS-App unterstützt, iOS derzeit nicht.
 
-## 1. Installation der vollständigen PC-Oberfläche
+## 1. Installation, Start und Update der vollständigen PC-Oberfläche
 
-1. `NWOS-Setup.bat` starten. Setup installiert Cardinal und die vollständige WPF-Taskleiste nach `%LOCALAPPDATA%\Programs\NWOS` und öffnet NWOS. Eine bestehende NWOS-Installation mit den Ordnern `Cardinal` und `Ui` wird als Upgrade erkannt; andere, nicht zuordenbare Ordner werden weiterhin geschützt. Administratorrechte und eine separate .NET-Installation sind nicht erforderlich.
-2. `Setup.exe --uninstall` entfernt die markierte vollständige Installation. Benutzerdaten unter `%LOCALAPPDATA%\NWOS` bleiben erhalten.
-3. Für den separaten Python-Kern `Setup.exe --portable` verwenden. Dieser bietet die lokale Browseroberfläche und Alice-Systemchecks, aber nicht die vollständige Taskleiste.
+1. `NWOS-Setup.bat` starten. Das gebündelte `Setup.exe` installiert die vollständige WPF-Taskleiste samt Cardinal nach `%LOCALAPPDATA%\Programs\NWOS\Application`, legt `Start-NWOS.bat`, Desktop- und Startmenü-Verknüpfungen sowie die Versionsdatei `version.txt` an und öffnet NWOS. Eine bestehende Vollinstallation mit `Application` oder eine ältere Installation mit `Cardinal` und `Ui` wird als Upgrade erkannt; andere, nicht zuordenbare Ordner werden weiterhin geschützt. Administratorrechte und eine separate .NET-Installation sind nicht erforderlich.
+2. `Setup.exe --uninstall` entfernt die markierte vollständige Installation. Benutzerdaten unter `%LOCALAPPDATA%\NWOS` bleiben erhalten. Bei einer älteren Installation aus dem Quellcode kann die Deinstallation zusätzlich über `NWOS-Uninstall.bat` gestartet werden.
+3. Das **Update** im Master-Menü prüft die lokale Version gegen GitHub und aktualisiert NWOS oder installiert die gleiche Version lokal neu. Details stehen unter [Aktueller Stand](#aktueller-stand) und in der Master-Menü-Beschreibung unten.
+4. Für den separaten Python-Kern `Setup.exe --portable` verwenden. Dieser bietet die lokale Browseroberfläche und Alice-Systemchecks, aber nicht die vollständige Taskleiste.
+5. Für unbeaufsichtigte Installationen stehen `Setup.exe --no-launch --without-local-ai` und optional `--install-dir <Zielordner>` zur Verfügung. Der Update-Helfer nutzt diesen nicht interaktiven Installationsweg.
 
 Die WPF-PC-Version startet Cardinal und die NWOS-Taskleiste als eigenständige Windows-Anwendungen. Der optionale Portable-Kern liegt separat unter `%LOCALAPPDATA%\Programs\NWOS-Portable`; seine Protokolle befinden sich unter `%LOCALAPPDATA%\NWOS\nwos-portable.log`. Seine kompakte Desktop-Oberfläche ist nicht die vollständige Taskleiste.
 Alice kann eine von dir ausdrücklich ausgewählte Datei innerhalb des
@@ -71,14 +116,14 @@ enthält den portablen Python/Cardinal-Kern und seine lokale Browseroberfläche;
 derzeit nicht enthalten sind der vollständige Windows-Desktop, Windows-
 Integration und eine iOS-App.
 `NWOS-Portability\python\Build-Setup.ps1` erstellt `Setup.exe` mit der
-vollständigen WPF-PC-Oberfläche und deren gebündelter Windows-Laufzeit sowie
-`NWOS-Portable-Desktop.exe` als optionalen Python-Client. Für den Build werden
-das .NET SDK und Python 3.10+ mit PyInstaller benötigt.
+vollständigen WPF-PC-Oberfläche, deren gebündelter Windows-Laufzeit und
+`version.txt` sowie `NWOS-Portable-Desktop.exe` als optionalen Python-Client.
+Für den Build werden das .NET SDK und Python 3.10+ mit PyInstaller benötigt.
 
 ## 2. Vollständige Windows-Desktop-Shell
 
-Die folgenden Beschreibungen der Taskleiste, Windows-Shell-Integration und
-KI-Module beziehen sich auf die vollständige WPF-Anwendung. Für Entwickler
+Die folgenden Beschreibungen der Taskleiste, Smart Boxes, Windows-Shell-Integration
+und KI-Module beziehen sich auf die vollständige WPF-Anwendung. Für Entwickler
 bleibt die Installation aus dem Quellcode über `Install-NWOS.ps1` verfügbar;
 dieser Weg benötigt das .NET 8 SDK.
 
@@ -103,7 +148,7 @@ Die Registrierung betrifft nur das aktuelle Benutzerkonto. Der Installer verlang
 
 ### Orientierung in der NWOS-Taskleiste
 
-- **Master-Button links:** Öffnet das zentrale Master-Menü. Dort findest du Windows-Einstellungen, NWOS-Einstellungen, Energieeinstellungen und die Funktionen zum Neustarten, Herunterfahren oder Zurückwechseln zu Windows.
+- **Master-Button links:** Öffnet das zentrale Master-Menü. Dort findest du Windows-Einstellungen, NWOS-Einstellungen, Energieeinstellungen, die Funktionen zum Neustarten, Herunterfahren oder Zurückwechseln zu Windows sowie die Schaltfläche **Update** und die Anzeige der lokalen Version. Das Update prüft GitHub (`noutschiwa/NWOS`, Branch `main`), lädt bei einer neueren Version das Archiv herunter und ersetzt die Installation; ohne neuere Version installiert es NWOS lokal neu, ohne die Versionsnummer zu ändern. Fortschritt und Fehler werden in `%LOCALAPPDATA%\NWOS\update.log` bzw. `update-result.txt` protokolliert.
 - **Arbeitsflächen-Button:** Öffnet per Hover die Steuerung für virtuelle Desktops; dort lassen sich Arbeitsflächen wechseln, erstellen oder schließen.
 - **Suche und Alice:** Das Suchfeld durchsucht Apps und Einstellungen. Der Alice-Button startet die Suche beziehungsweise ohne Suchbegriff einen manuellen Sicherheits-Scan. Der separate **CAI**-Taskleistenknopf öffnet Alyas/Marcs Chatfenster.
 - **App-Hub in der Mitte:** Enthält angeheftete Apps. Apps lassen sich per Drag & Drop sortieren; Windows-Taskleisten-Verknüpfungen werden regelmäßig in den App-Hub übernommen. Über das Kontextmenü kannst du Apps starten, schließen oder aus dem Hub entfernen.
@@ -114,18 +159,31 @@ Die Registrierung betrifft nur das aktuelle Benutzerkonto. Der Installer verlang
 
 Die Taskleiste fährt ein, wenn der Mauszeiger sie verlässt, und erscheint wieder, wenn der Zeiger den unteren Bildschirmrand berührt. Die **Windows-Taste** öffnet oder schließt das NWOS-Mastermenü; andere Windows-Tastenkombinationen wie Win+E werden weitergereicht.
 
+### Smart Boxes
+
+Smart Boxes sind frei platzierbare, schwebende Ablagefenster für Dateien, Ordner, Verknüpfungen und Apps. Die Einstellungen sind pro Box und global in den NWOS-Einstellungen verfügbar.
+
+- **Erstellen und Verwalten:** Master-Menü → **NWOS-Einstellungen** → **Design** → **Boxen**. Dort lassen sich Boxen erstellen, auswählen, umbenennen, anpassen und dauerhaft löschen.
+- **Darstellung und Verhalten:** Name, Transparenz (0–80 %), Farbe im Format `#RRGGBB`, Symbolgröße (16–128 px) sowie das Öffnungsverhalten: **Mit Maus-Hover öffnen/schließen**, **Mit Klick öffnen/schließen**, **Dauerhaft geöffnet** oder **Dauerhaft geschlossen**. Die Darstellung wird sofort übernommen.
+- **Passwort / Sichtschutz:** Jede Box kann mit einem Passwort (8–128 Zeichen) gesperrt und wieder entsperrt werden. Gesperrte Boxen zeigen ihre Inhalte nicht an und nehmen keine Änderungen an. Der Sichtschutz versteckt nur die Anzeige in der Box; die verknüpften Dateien bleiben im Explorer erreichbar.
+- **Im Box-Fenster:** Die Titelleiste lässt sich zum Verschieben ziehen; die Position wird gespeichert. Der Pfeil-Button pinnt die Box dauerhaft offen bzw. schließt sie wieder. Das Zahnrad öffnet die direkten Box-Einstellungen (Name, Transparenz, Farbe, Symbolgröße, Öffnungsverhalten, Passwort setzen/entfernen und **Box löschen ...** mit Bestätigung). Im Klick-Modus schaltet ein Doppelklick auf die Titelleiste die Box um.
+- **Drag & Drop:** Dateien, Ordner, Verknüpfungen und App-Hub-Kacheln lassen sich in eine Box ziehen. Elemente können per Doppelklick oder Kontextmenü **Öffnen** gestartet, über **Aus Box entfernen** entfernt oder zwischen Boxen verschoben werden. Beim Ziehen aus einer Box in den Explorer oder App-Hub wird das Element aus der Quellbox entfernt. Doppelte Einträge werden nicht mehrfach angelegt.
+- **Löschen:** Eine Box kann sowohl über das Zahnrad als auch in den NWOS-Einstellungen unter **Design** nach Bestätigung gelöscht werden. Die verknüpften Dateien und Programme bleiben erhalten. Die Box-Daten werden lokal in `%LOCALAPPDATA%\NWOS\smartboxes.json` gespeichert.
+
 ### Von NWOS zurück zu Windows wechseln
 
 - **Sofort zurück zum Windows-Desktop:** Master-Menü öffnen und **NWOS herunterfahren** wählen. Nach der Sicherheitsabfrage startet NWOS den Windows-Explorer und beendet die NWOS-Oberfläche. Dabei wird der PC nicht heruntergefahren.
-- **Dauerhaft wieder die Windows-Shell verwenden:** Wenn NWOS als Windows-Shell registriert wurde, bleibt diese Einstellung für die nächste Anmeldung bestehen. In Windows ein Terminal öffnen und den folgenden Befehl ausführen:
+- **Dauerhaft wieder die Windows-Shell verwenden:** Wenn NWOS als Windows-Shell registriert wurde, bleibt diese Einstellung für die nächste Anmeldung bestehen. In Windows ein Terminal öffnen und den passenden Befehl ausführen. Für die aktuelle Vollinstallation liegt die Bootstrap-Datei unter `Application`, bei der Legacy-Installation unter `Cardinal`:
 
   ```powershell
-  & "$env:LOCALAPPDATA\Programs\NWOS\Cardinal\NWOS.Bootstrap.Windows.exe" restore-shell
+  & "$env:LOCALAPPDATA\Programs\NWOS\Application\NWOS.Bootstrap.Windows.exe" restore-shell
+  # Legacy-Installation:
+  # & "$env:LOCALAPPDATA\Programs\NWOS\Cardinal\NWOS.Bootstrap.Windows.exe" restore-shell
   ```
 
   Danach abmelden und erneut anmelden (oder Windows neu starten). Explorer ist dann wieder als Windows-Shell eingetragen. Das Zurücksetzen kann auch vor dem nächsten Login aus einer Eingabeaufforderung erfolgen.
 
-- **NWOS deinstallieren:** `NWOS-Uninstall.bat` im Projektordner starten oder in Windows unter **Einstellungen > Apps** NWOS deinstallieren. Das Deinstallationsskript stellt eine registrierte Windows-Shell zuerst auf Explorer zurück. NWOS-Daten unter `%LOCALAPPDATA%\NWOS` bleiben standardmäßig erhalten; ihre Löschung ist optional und umfasst auch die Alice-Quarantäne.
+- **NWOS deinstallieren:** `Setup.exe --uninstall` im Projektordner ausführen oder in Windows unter **Einstellungen > Apps** NWOS deinstallieren. Bei einer älteren Quellinstallation steht zusätzlich `NWOS-Uninstall.bat` bereit; dieses Skript stellt eine registrierte Windows-Shell zuerst auf Explorer zurück. NWOS-Daten unter `%LOCALAPPDATA%\NWOS` bleiben standardmäßig erhalten; ihre Löschung ist optional und umfasst auch die Alice-Quarantäne.
 
 ### OpenAI-Chat konfigurieren
 
@@ -147,7 +205,7 @@ Alya prüft im lokalen Modus beim Start und beim Öffnen des Chats über Ollamas
 
 Ohne `NWOS_AI_PROVIDER=local` bleibt OpenAI der Standard und benötigt weiterhin `OPENAI_API_KEY`. Für die Rückkehr zu OpenAI `setx NWOS_AI_PROVIDER openai` ausführen und NWOS neu starten.
 
-## 4. Legacy-Funktionsumfang
+## 4. Weitere Funktionen der Desktop-Shell
 
 ### Desktop-Shell und Taskleiste
 
@@ -155,7 +213,9 @@ Ohne `NWOS_AI_PROVIDER=local` bleibt OpenAI der Standard und benötigt weiterhin
 - Auto-Hide bei inaktiver Maus und Einfahren bei Berührung des unteren Bildschirmrands.
 - Windows-Taste als Umschalter für das Master-Menü; weitere Windows-Tastenkombinationen werden weitergereicht.
 - App-Hub mit gespeicherten App-Verknüpfungen, Drag & Drop, Laufzeitindikator und Kontextmenü. Verknüpfungen aus der Windows-Taskleiste werden aus dem benutzerspezifischen TaskBar-Ordner importiert.
-- Master-Menü mit Suche, NWOS-Einstellungen, Windows- und Energieeinstellungen, Admin-Funktionskanal, Neustart, Herunterfahren und **NWOS herunterfahren** zum sofortigen Wechsel zum Windows-Desktop.
+- Smart Boxes mit frei verschiebbaren Boxen, gespeicherten Positionen, Hover-/Klick-/Dauerbetrieb, Passwort-Sichtschutz, Farb-/Transparenz-/Symbolgrößenanpassung, Drag & Drop zwischen Explorer, App-Hub und Boxen sowie Löschen per Zahnrad oder in den NWOS-Einstellungen unter **Design**.
+- Master-Menü mit Suche, NWOS-Einstellungen, Windows- und Energieeinstellungen, Admin-Funktionskanal, Neustart, Herunterfahren, **NWOS herunterfahren** zum sofortigen Wechsel zum Windows-Desktop sowie **Update** mit Anzeige der lokalen Version.
+- Versions- und Updateverwaltung: `version.txt` im Projekt- und Installationsordner, Anzeige und Prüfung über `NwosVersion`/`NwosUpdateService` sowie automatische Update-Prüfung in `AutoUpdate`.
 - Shell-Registrierung und Wiederherstellung sind als explizite Bootstrap-Befehle verfügbar; die Registrierung erfolgt nicht automatisch bei der Standardinstallation.
 
 ### Cardinal-Module und KI
@@ -167,18 +227,38 @@ Ohne `NWOS_AI_PROVIDER=local` bleibt OpenAI der Standard und benötigt weiterhin
 - **Marc:** Lokale NWOS-Funktionen sowie separater OpenAI-Chat; Chatnachrichten führen keine Datei-, Prozess- oder Systemeinstellungen-Aktionen aus. Im Marc-Modus des CAI-Chats startet `/nwos <Auftrag>` die Übergabe über `marc.developNwos` an Cardinal; es entstehen ausschließlich prüfbare Codevorschläge.
 - **Widgets und System Center:** Weitere Modul- und Systemfunktionen, abhängig von der jeweiligen Konfiguration.
 
-## 5. Legacy-Entwicklung und manueller Start
+## 5. Entwicklung, Tests und manueller Start
 
 ### Voraussetzungen
 
 - Windows 10 oder Windows 11, x64
 - .NET 8 SDK oder neuer
+- Python 3.10+ mit PyInstaller für den `Setup.exe`-Build
 - Optional: Visual Studio 2022 oder JetBrains Rider
 
 Im Projektstammverzeichnis bauen:
 
 ```powershell
 dotnet build NWOS.sln
+```
+
+Die Desktop-Shell-Tests ausführen:
+
+```powershell
+dotnet test tests\NWOS.DesktopShell.Tests\NWOS.DesktopShell.Tests.csproj
+```
+
+Die Python-Installer- und Portabilitätstests ausführen:
+
+```powershell
+python -m unittest discover -s NWOS-Portability\python
+```
+
+`Setup.exe` mit der vollständigen WPF-Oberfläche, gebündelter Windows-Laufzeit
+und `version.txt` neu bauen:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File NWOS-Portability\python\Build-Setup.ps1
 ```
 
 Die UI direkt starten:
@@ -194,19 +274,26 @@ Für den normalen installierten Betrieb den Installer beziehungsweise `Start-NWO
 ```text
 NWOS/
 ├── src/
-│   ├── NWOS.DesktopShell.Ui/       # WPF-Oberfläche und Taskleiste
+│   ├── NWOS.DesktopShell.Ui/       # WPF-Oberfläche, Taskleiste, Smart Boxes, Update-Button
+│   ├── NWOS.DesktopShell/          # Desktop-Shell-Logik, BoxManager und SmartBox
+│   ├── NWOS.Core/                  # Gemeinsame Typen, u. a. NwosVersion
 │   ├── NWOS.Bootstrap.Windows/     # Einstiegspunkt, Shell- und Startbefehle
 │   ├── NWOS.Host/                  # Cardinal-Host
 │   ├── NWOS.Ipc/                   # Named-Pipe-Kommunikation
 │   ├── NWOS.SystemCenter/          # System Center
 │   ├── NWOS.Settings/              # Konfigurationsverwaltung
+│   ├── NWOS.ConfigSetup/           # NWOS-Einstellungen inkl. Design und Boxen
 │   └── NWOS.WindowsIntegration/    # Windows-Integration
 ├── NWOS-KISysteme/                 # KI- und Cardinal-Projekte
 │   ├── NWOS.Cardinal/              # Modulregistrierung, Routing und Berechtigungen
 │   ├── NWOS.Alya/                  # Alya-Modul
 │   ├── NWOS.Alice/                 # Alice-Modul
 │   └── NWOS.Marc/                  # Marc-Modul
+├── AutoUpdate/                     # Quellcode-Updater mit GitHub-Versionsprüfung
+├── NWOS-Portability/               # Python-Kern, Android und Setup-Build
 ├── tests/                           # xUnit-Unit- und Integrationstests
-├── Install-NWOS.ps1                # Installation aus dem Quellcode
-└── Uninstall-NWOS.ps1              # Deinstallation
+├── version.txt                      # Lokale NWOS-Version, z. B. VPT3 3.5.1.2
+├── Setup.exe                        # Gebündelter Windows-Installer
+├── Install-NWOS.ps1                 # Installation aus dem Quellcode
+└── Uninstall-NWOS.ps1               # Deinstallation
 ```
