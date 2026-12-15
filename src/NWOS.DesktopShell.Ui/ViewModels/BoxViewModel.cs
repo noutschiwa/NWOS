@@ -1,20 +1,79 @@
 using System.IO;
 using System.Collections.ObjectModel;
+using System.Windows.Media;
+using NWOS.DesktopShell;
 
 namespace NWOS.DesktopShell.Ui.ViewModels;
 
+public sealed record BoxItemData(string ItemId, string SourcePath, BoxItemKind Kind);
+
+public sealed class BoxItemDragData
+{
+    public string SourceBoxId { get; init; } = string.Empty;
+    public string ItemId { get; init; } = string.Empty;
+    public string SourcePath { get; init; } = string.Empty;
+    public BoxItemKind Kind { get; init; } = BoxItemKind.File;
+}
+
 public sealed class BoxItemViewModel
 {
+    public string ItemId { get; }
     public string SourcePath { get; }
-    public string DisplayFileName => Path.GetFileName(SourcePath);
+    public BoxItemKind Kind { get; }
+    public string DisplayFileName
+    {
+        get
+        {
+            var name = Path.GetFileName(SourcePath);
+            return string.IsNullOrWhiteSpace(name) ? SourcePath : name;
+        }
+    }
 
-    public BoxItemViewModel(string sourcePath) => SourcePath = sourcePath;
+    private ImageSource? _iconImage;
+    private bool _iconLoaded;
+
+    public ImageSource? IconImage
+    {
+        get
+        {
+            if (!_iconLoaded)
+            {
+                _iconImage = IconHelper.GetIcon(SourcePath);
+                _iconLoaded = true;
+            }
+
+            return _iconImage;
+        }
+    }
+
+    public bool HasIcon => IconImage is not null;
+
+    public string FallbackGlyph => Kind switch
+    {
+        BoxItemKind.Folder => "📁",
+        BoxItemKind.Shortcut => "🔗",
+        _ => "📄",
+    };
+
+    public BoxItemViewModel(string itemId, string sourcePath, BoxItemKind kind = BoxItemKind.File)
+    {
+        ItemId = itemId;
+        SourcePath = sourcePath;
+        Kind = kind;
+    }
+
+    public BoxItemViewModel(BoxItemData data)
+        : this(data.ItemId, data.SourcePath, data.Kind)
+    {
+    }
 }
 
 /// <summary>UI-Zustand einer Smart Box: Hover- vs. statischer Modus (Abschnitt 18). Die Daten selbst liegen in Cardinal.</summary>
 public sealed class BoxViewModel : ObservableObject
 {
     public string BoxId { get; }
+    public int PositionX { get; set; }
+    public int PositionY { get; set; }
 
     private string _name;
     public string Name
@@ -108,7 +167,9 @@ public sealed class BoxViewModel : ObservableObject
         int iconSize = 48,
         string displayMode = "hover",
         bool hasPassword = false,
-        bool isLocked = false)
+        bool isLocked = false,
+        int positionX = 0,
+        int positionY = 0)
     {
         BoxId = boxId;
         _name = name;
@@ -119,5 +180,7 @@ public sealed class BoxViewModel : ObservableObject
         _displayMode = displayMode;
         _hasPassword = hasPassword;
         _isLocked = isLocked;
+        PositionX = positionX;
+        PositionY = positionY;
     }
 }

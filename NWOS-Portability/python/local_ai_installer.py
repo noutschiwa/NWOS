@@ -62,15 +62,32 @@ def _expected_hash(checksums: str) -> str:
     raise RuntimeError("Official release checksum does not contain OllamaSetup.exe")
 
 
+def find_installed_ollama() -> str | None:
+    """Return an existing ollama.exe, or None when Ollama is not installed."""
+    return _find_ollama()
+
+
 def _find_ollama() -> str | None:
     executable = shutil.which("ollama")
     if executable:
         return executable
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    if local_app_data:
-        installed = Path(local_app_data) / "Programs" / "Ollama" / "ollama.exe"
-        if installed.is_file():
-            return str(installed)
+
+    install_roots = (
+        Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Ollama"
+        if os.environ.get("LOCALAPPDATA")
+        else None,
+        Path(os.environ["ProgramFiles"]) / "Ollama"
+        if os.environ.get("ProgramFiles")
+        else None,
+        Path(os.environ["ProgramFiles(x86)"]) / "Ollama"
+        if os.environ.get("ProgramFiles(x86)")
+        else None,
+    )
+    for root in install_roots:
+        if root is not None:
+            installed = root / "ollama.exe"
+            if installed.is_file():
+                return str(installed)
     return None
 
 
@@ -186,13 +203,18 @@ def install_local_ai(model: str = "llama3.2", installer_path: Path | None = None
     if not local_app_data:
         raise RuntimeError("LOCALAPPDATA is not set; cannot install local AI")
     work_dir = Path(local_app_data) / "NWOS" / "local-ai-setup"
-    work_dir.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(work_dir).free < MIN_FREE_BYTES:
-        raise RuntimeError("At least 8 GB of free space is required to install Ollama and a model")
 
     ollama = _find_ollama()
     downloaded_installer: Path | None = None
-    if not ollama:
+    if ollama:
+        print(
+            "Ollama ist bereits installiert "
+            f"({ollama}). Der Download von OllamaSetup.exe wird übersprungen."
+        )
+    else:
+        work_dir.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(work_dir).free < MIN_FREE_BYTES:
+            raise RuntimeError("At least 8 GB of free space is required to download Ollama and a model")
         installer_path = installer_path or _companion_installer()
         if installer_path is not None:
             installer = installer_path.expanduser().resolve()
@@ -238,6 +260,9 @@ def install_local_ai(model: str = "llama3.2", installer_path: Path | None = None
     print("Starting the local Ollama service...")
     _start_server_if_needed(ollama)
     if not _model_installed(model):
+        work_dir.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(work_dir).free < MIN_FREE_BYTES:
+            raise RuntimeError(f"At least 8 GB of free space is required to download model {model}")
         print(f"Downloading model {model} (model size depends on the selected model)...")
         completed = subprocess.run([ollama, "pull", model], check=False)
         if completed.returncode:

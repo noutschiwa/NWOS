@@ -9,29 +9,96 @@
         AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="False"
-        Topmost="False">
+        Topmost="False"
+        AllowDrop="True"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave"
+        PreviewDragEnter="Window_DragOver"
+        PreviewDragOver="Window_DragOver"
+        PreviewDrop="Window_Drop">
     <Border x:Name="BoxBorder"
             CornerRadius="10"
             BorderBrush="#A8FFFFFF"
             BorderThickness="1"
-            Padding="10">
-        <StackPanel>
-            <Border MouseLeftButtonDown="Header_MouseLeftButtonDown"
-                    Cursor="Hand"
-                    Padding="2">
-                <TextBlock Text="{Binding Name}"
-                           Foreground="White"
-                           FontSize="14"
-                           FontWeight="SemiBold">
-                    <TextBlock.Effect>
-                        <DropShadowEffect Color="Black"
-                                          BlurRadius="4"
-                                          ShadowDepth="1"
-                                          Opacity="1" />
-                    </TextBlock.Effect>
-                </TextBlock>
+            Padding="10"
+            AllowDrop="True">
+        <StackPanel AllowDrop="True">
+            <Border Padding="2" Background="Transparent" AllowDrop="True">
+                <DockPanel AllowDrop="True">
+                    <Button x:Name="PinArrowButton"
+                            DockPanel.Dock="Right"
+                            Width="28"
+                            Height="24"
+                            Padding="0"
+                            Margin="4,0,0,0"
+                            FontFamily="Segoe UI Symbol"
+                            FontSize="12"
+                            Focusable="False"
+                            Click="PinArrowButton_Click">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Setter Property="Background" Value="#33FFFFFF" />
+                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="BorderBrush" Value="#66FFFFFF" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Setter Property="Content" Value="▲" />
+                                <Setter Property="ToolTip" Value="Box ist geschlossen bzw. verhält sich wie in den Einstellungen. Klicken für dauerhaft geöffnet." />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                        <Setter Property="Content" Value="▼" />
+                                        <Setter Property="ToolTip" Value="Box ist dauerhaft geöffnet. Klicken zum Schließen." />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button x:Name="GearButton"
+                            DockPanel.Dock="Right"
+                            Content="⚙"
+                            ToolTip="Einstellungen für diese Box"
+                            Click="GearButton_Click"
+                            Width="28"
+                            Height="24"
+                            Padding="0"
+                            Margin="4,0,0,0"
+                            FontFamily="Segoe UI Symbol"
+                            FontSize="14"
+                            Focusable="False">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Setter Property="Background" Value="#33FFFFFF" />
+                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="BorderBrush" Value="#66FFFFFF" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="Cursor" Value="Hand" />
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Grid Background="Transparent"
+                          MinHeight="24"
+                          AllowDrop="True"
+                          Cursor="SizeAll"
+                          ToolTip="Gedrückt halten und ziehen, um die Box zu verschieben"
+                          MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                        <TextBlock Text="{Binding Name}"
+                                   VerticalAlignment="Center"
+                                   Foreground="White"
+                                   FontSize="14"
+                                   FontWeight="SemiBold">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="Black"
+                                                  BlurRadius="4"
+                                                  ShadowDepth="1"
+                                                  Opacity="1" />
+                            </TextBlock.Effect>
+                        </TextBlock>
+                    </Grid>
+                </DockPanel>
             </Border>
-            <StackPanel Margin="0,6,0,0">
+            <StackPanel Margin="0,6,0,0" AllowDrop="True">
                 <PasswordBox x:Name="UnlockPasswordBox"
                              Margin="0,0,0,4">
                     <PasswordBox.Style>
@@ -93,7 +160,29 @@
                     </TextBlock.Style>
                 </TextBlock>
             </StackPanel>
+            <TextBlock Text="Dateien, Apps oder Spiele hierher ziehen"
+                       Foreground="#CCFFFFFF"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Margin="2,5,0,0">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Items.Count}" Value="0" />
+                                    <Condition Binding="{Binding IsCollapsed}" Value="False" />
+                                    <Condition Binding="{Binding IsLocked}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <ItemsControl ItemsSource="{Binding Items}"
+                          AllowDrop="True"
                           Margin="0,8,0,0">
                 <ItemsControl.Style>
                     <Style TargetType="ItemsControl">
@@ -110,21 +199,234 @@
                 </ItemsControl.Style>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <TextBlock Text="{Binding DisplayFileName}"
-                                   Foreground="White"
-                                   FontSize="12"
-                                   Margin="2,3"
-                                   TextTrimming="CharacterEllipsis">
-                            <TextBlock.Effect>
-                                <DropShadowEffect Color="Black"
-                                                  BlurRadius="4"
-                                                  ShadowDepth="1"
-                                                  Opacity="1" />
-                            </TextBlock.Effect>
-                        </TextBlock>
+                        <Border Padding="5,4"
+                                Margin="0,1"
+                                CornerRadius="5"
+                                Background="Transparent"
+                                AllowDrop="True"
+                                Cursor="Hand"
+                                ToolTip="{Binding SourcePath}"
+                                PreviewMouseLeftButtonDown="Item_PreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="Item_PreviewMouseLeftButtonUp"
+                                MouseMove="Item_MouseMove">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#33FFFFFF" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Border.ContextMenu>
+                                <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                    <MenuItem Header="Öffnen" Click="OpenBoxItem_Click" />
+                                    <MenuItem Header="Aus Box entfernen" Click="RemoveBoxItem_Click" />
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <DockPanel AllowDrop="True">
+                                <Grid Width="20"
+                                      Height="20"
+                                      Margin="0,0,7,0"
+                                      VerticalAlignment="Center">
+                                    <Image Source="{Binding IconImage}"
+                                           Width="18"
+                                           Height="18"
+                                           RenderOptions.BitmapScalingMode="HighQuality">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
+                                    <TextBlock Text="{Binding FallbackGlyph}"
+                                               FontSize="13"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasIcon}" Value="False">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <TextBlock Text="{Binding DisplayFileName}"
+                                           Foreground="White"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Effect>
+                                        <DropShadowEffect Color="Black"
+                                                          BlurRadius="4"
+                                                          ShadowDepth="1"
+                                                          Opacity="1" />
+                                    </TextBlock.Effect>
+                                </TextBlock>
+                            </DockPanel>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Popup x:Name="BoxQuickSettingsPopup"
+                   Placement="Right"
+                   HorizontalOffset="8"
+                   VerticalOffset="0"
+                   StaysOpen="False"
+                   AllowsTransparency="True"
+                   PopupAnimation="Fade">
+                <Border Background="#F21B2636"
+                        BorderBrush="#806AADE4"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10"
+                        Width="270">
+                    <Border.Effect>
+                        <DropShadowEffect Color="Black"
+                                          BlurRadius="12"
+                                          ShadowDepth="2"
+                                          Opacity="0.55" />
+                    </Border.Effect>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                  MaxHeight="520">
+                        <StackPanel>
+                            <TextBlock Text="Einstellungen für diese Box"
+                                       Foreground="White"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,8" />
+                            <TextBlock Text="Name"
+                                       Foreground="#D5E8FA"
+                                       FontSize="11" />
+                            <TextBox x:Name="QuickNameTextBox"
+                                     Background="#FF223247"
+                                     Foreground="White"
+                                     CaretBrush="White"
+                                     BorderBrush="#506AADE4"
+                                     Padding="5,3"
+                                     Margin="0,2,0,6" />
+                            <DockPanel>
+                                <TextBlock Text="Transparenz"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11" />
+                                <TextBlock x:Name="QuickTransparencyText"
+                                           Text="15 %"
+                                           Foreground="#EAF5FF"
+                                           FontSize="11"
+                                           HorizontalAlignment="Right" />
+                            </DockPanel>
+                            <Slider x:Name="QuickTransparencySlider"
+                                    Minimum="0"
+                                    Maximum="0.8"
+                                    ValueChanged="QuickTransparencySlider_ValueChanged"
+                                    Margin="0,0,0,6" />
+                            <TextBlock Text="Farbe (#RRGGBB, leer = Standard)"
+                                       Foreground="#D5E8FA"
+                                       FontSize="11" />
+                            <Grid Margin="0,2,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="QuickColorPreview"
+                                        Width="22"
+                                        Height="22"
+                                        CornerRadius="4"
+                                        BorderBrush="#506AADE4"
+                                        BorderThickness="1" />
+                                <TextBox x:Name="QuickColorTextBox"
+                                         Grid.Column="1"
+                                         TextChanged="QuickColorTextBox_TextChanged"
+                                         Background="#FF223247"
+                                         Foreground="White"
+                                         CaretBrush="White"
+                                         BorderBrush="#506AADE4"
+                                         Margin="6,0,0,0"
+                                         Padding="5,3" />
+                            </Grid>
+                            <TextBlock Text="Symbolgröße (16–128 px)"
+                                       Foreground="#D5E8FA"
+                                       FontSize="11" />
+                            <TextBox x:Name="QuickIconSizeTextBox"
+                                     Background="#FF223247"
+                                     Foreground="White"
+                                     CaretBrush="White"
+                                     BorderBrush="#506AADE4"
+                                     Padding="5,3"
+                                     Margin="0,2,0,6" />
+                            <TextBlock Text="Öffnungs- und Schließverhalten"
+                                       Foreground="#D5E8FA"
+                                       FontSize="11" />
+                            <ComboBox x:Name="QuickDisplayModeComboBox"
+                                      SelectedValuePath="Tag"
+                                      Margin="0,2,0,8">
+                                <ComboBoxItem Content="Mit Maus-Hover öffnen/schließen" Tag="hover" />
+                                <ComboBoxItem Content="Mit Klick öffnen/schließen" Tag="click" />
+                                <ComboBoxItem Content="Dauerhaft geöffnet" Tag="static" />
+                                <ComboBoxItem Content="Dauerhaft geschlossen" Tag="collapsed" />
+                            </ComboBox>
+                            <TextBlock Text="Passwort / Sichtschutz"
+                                       Foreground="#D5E8FA"
+                                       FontSize="11" />
+                            <TextBlock x:Name="QuickPasswordStatusText"
+                                       Foreground="#EAF5FF"
+                                       FontSize="11"
+                                       Margin="0,2,0,4" />
+                            <PasswordBox x:Name="QuickPasswordBox"
+                                         Background="#FF223247"
+                                         Foreground="White"
+                                         CaretBrush="White"
+                                         BorderBrush="#506AADE4"
+                                         Padding="5,3"
+                                         Margin="0,0,0,5" />
+                            <DockPanel Margin="0,0,0,8">
+                                <Button Content="Passwort setzen"
+                                        Padding="6,3"
+                                        Click="QuickSetPassword_Click" />
+                                <Button x:Name="QuickRemovePasswordButton"
+                                        Content="Entfernen"
+                                        DockPanel.Dock="Right"
+                                        Padding="6,3"
+                                        Click="QuickRemovePassword_Click" />
+                            </DockPanel>
+                            <TextBlock x:Name="QuickErrorText"
+                                       Foreground="#FCA5A5"
+                                       FontSize="10"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed"
+                                       Margin="0,0,0,6" />
+                            <DockPanel>
+                                <Button Content="Abbrechen"
+                                        Padding="8,4"
+                                        Click="QuickCancel_Click" />
+                                <Button Content="Speichern"
+                                        DockPanel.Dock="Right"
+                                        Padding="9,4"
+                                        Click="QuickSave_Click" />
+                            </DockPanel>
+                            <Button Content="Box löschen ..."
+                                    HorizontalAlignment="Left"
+                                    Margin="0,10,0,0"
+                                    Padding="8,4"
+                                    Foreground="#FCA5A5"
+                                    Background="#3A1E1E"
+                                    BorderBrush="#7F1D1D"
+                                    Click="QuickDeleteBox_Click" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Popup>
         </StackPanel>
     </Border>
 </Window>

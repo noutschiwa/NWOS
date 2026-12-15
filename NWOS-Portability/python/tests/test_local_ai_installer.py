@@ -90,6 +90,36 @@ class LocalAiInstallerTests(unittest.TestCase):
 
             set_environment.assert_called_once_with("llama3.2")
 
+    def test_skips_ollama_download_when_already_installed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            installer = Path(directory) / "OllamaSetup.exe"
+            installer.write_bytes(b"do-not-download")
+            with (
+                patch.object(local_ai_installer.os, "name", "nt"),
+                patch.dict(local_ai_installer.os.environ, {"LOCALAPPDATA": directory}, clear=True),
+                patch.object(
+                    local_ai_installer,
+                    "_find_ollama",
+                    return_value=str(Path(directory) / "ollama.exe"),
+                ),
+                patch.object(local_ai_installer, "_download") as download,
+                patch.object(local_ai_installer, "_get") as fetch,
+                patch.object(local_ai_installer, "_start_server_if_needed"),
+                patch.object(local_ai_installer, "_model_installed", return_value=True),
+                patch.object(
+                    local_ai_installer,
+                    "_local_urlopen",
+                    return_value=io.BytesIO(
+                        b'{"choices":[{"message":{"content":"ready"}}]}'
+                    ),
+                ),
+                patch.object(local_ai_installer, "_set_user_environment"),
+            ):
+                local_ai_installer.install_local_ai("llama3.2", installer)
+
+            download.assert_not_called()
+            fetch.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

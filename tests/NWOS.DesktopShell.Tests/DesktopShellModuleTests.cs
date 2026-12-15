@@ -77,12 +77,17 @@ public class DesktopShellModuleTests
             tintColor = "#3a7bd5",
             iconSize = 64,
             displayMode = "static",
+            positionX = 400,
+            positionY = 300,
         });
         Assert.Equal("Projekte", updated.GetProperty("name").GetString());
         Assert.Equal(0.5, updated.GetProperty("opacity").GetDouble());
-        Assert.True(updated.GetProperty("isCollapsed").GetBoolean());
+        Assert.False(updated.GetProperty("isCollapsed").GetBoolean());
         Assert.Equal("#3A7BD5", updated.GetProperty("tintColor").GetString());
         Assert.Equal(64, updated.GetProperty("iconSize").GetInt32());
+        Assert.Equal(400, updated.GetProperty("positionX").GetInt32());
+        Assert.Equal(300, updated.GetProperty("positionY").GetInt32());
+        Assert.True(updated.GetProperty("hasSavedPosition").GetBoolean());
 
         var added = await Send(module, "box.addItem", new
         {
@@ -100,11 +105,74 @@ public class DesktopShellModuleTests
         using var list = JsonDocument.Parse((await Send(reloaded, "box.list", new { })).GetRawText());
         var savedBox = list.RootElement[0];
         Assert.Equal("Projekte", savedBox.GetProperty("name").GetString());
+        Assert.Equal(400, savedBox.GetProperty("positionX").GetInt32());
+        Assert.Equal(300, savedBox.GetProperty("positionY").GetInt32());
+        Assert.True(savedBox.GetProperty("hasSavedPosition").GetBoolean());
         Assert.Empty(savedBox.GetProperty("items").EnumerateArray());
 
         var deleted = await Send(reloaded, "box.delete", new { boxId });
         Assert.True(deleted.GetProperty("deleted").GetBoolean());
         await reloaded.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Box_items_round_trip_with_id_kind_and_path()
+    {
+        var module = CreateSut(out var directory);
+        await module.StartAsync(CancellationToken.None);
+        var created = await Send(module, "box.create", new { name = "Spiele" });
+        var boxId = created.GetProperty("boxId").GetString()!;
+
+        var added = await Send(module, "box.addItem", new
+        {
+            boxId,
+            sourcePath = @"C:\Games\Beispiel.lnk",
+            kind = "Shortcut",
+        });
+        var itemId = added.GetProperty("itemId").GetString()!;
+        Assert.Equal(@"C:\Games\Beispiel.lnk", added.GetProperty("sourcePath").GetString());
+        Assert.Equal((int)BoxItemKind.Shortcut, added.GetProperty("kind").GetInt32());
+
+        var listed = await Send(module, "box.list", new { });
+        var item = Assert.Single(listed[0].GetProperty("items").EnumerateArray());
+        Assert.Equal(itemId, item.GetProperty("itemId").GetString());
+        Assert.Equal(@"C:\Games\Beispiel.lnk", item.GetProperty("sourcePath").GetString());
+        Assert.Equal((int)BoxItemKind.Shortcut, item.GetProperty("kind").GetInt32());
+
+        await module.StopAsync(CancellationToken.None);
+        var reloaded = CreateModule(directory);
+        await reloaded.StartAsync(CancellationToken.None);
+        var reloadedList = await Send(reloaded, "box.list", new { });
+        var reloadedItem = Assert.Single(reloadedList[0].GetProperty("items").EnumerateArray());
+        Assert.Equal(itemId, reloadedItem.GetProperty("itemId").GetString());
+        Assert.Equal((int)BoxItemKind.Shortcut, reloadedItem.GetProperty("kind").GetInt32());
+        await reloaded.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Box_display_modes_control_open_and_closed_state()
+    {
+        var module = CreateSut(out _);
+        await module.StartAsync(CancellationToken.None);
+        var created = await Send(module, "box.create", new { name = "Modi" });
+        var boxId = created.GetProperty("boxId").GetString()!;
+
+        var hoverMode = await Send(module, "box.update", new { boxId, displayMode = "hover" });
+        Assert.Equal(0, hoverMode.GetProperty("displayMode").GetInt32());
+        Assert.True(hoverMode.GetProperty("isCollapsed").GetBoolean());
+
+        var alwaysClosed = await Send(module, "box.update", new { boxId, displayMode = "collapsed" });
+        Assert.Equal(3, alwaysClosed.GetProperty("displayMode").GetInt32());
+        Assert.True(alwaysClosed.GetProperty("isCollapsed").GetBoolean());
+
+        var clickMode = await Send(module, "box.update", new { boxId, displayMode = "click" });
+        Assert.Equal(2, clickMode.GetProperty("displayMode").GetInt32());
+        Assert.True(clickMode.GetProperty("isCollapsed").GetBoolean());
+
+        var alwaysOpen = await Send(module, "box.update", new { boxId, displayMode = "static" });
+        Assert.Equal(1, alwaysOpen.GetProperty("displayMode").GetInt32());
+        Assert.False(alwaysOpen.GetProperty("isCollapsed").GetBoolean());
+        await module.StopAsync(CancellationToken.None);
     }
 
     [Fact]
@@ -123,6 +191,24 @@ public class DesktopShellModuleTests
         using var list = JsonDocument.Parse((await Send(module, "box.list", new { })).GetRawText());
         Assert.Equal("Arbeit", list.RootElement[0].GetProperty("name").GetString());
         Assert.Equal(0.85, list.RootElement[0].GetProperty("opacity").GetDouble());
+        await module.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Fixed_display_modes_reject_manual_collapse_without_partial_updates()
+    {
+        var module = CreateSut(out _);
+        await module.StartAsync(CancellationToken.None);
+        var created = await Send(module, "box.create", new { name = "Fest" });
+        var boxId = created.GetProperty("boxId").GetString()!;
+        await Send(module, "box.update", new { boxId, displayMode = "static" });
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => Send(module, "box.update", new { boxId, name = "Teilweise", isCollapsed = true }));
+
+        using var list = JsonDocument.Parse((await Send(module, "box.list", new { })).GetRawText());
+        Assert.Equal("Fest", list.RootElement[0].GetProperty("name").GetString());
+        Assert.False(list.RootElement[0].GetProperty("isCollapsed").GetBoolean());
         await module.StopAsync(CancellationToken.None);
     }
 

@@ -299,6 +299,24 @@
                                             Click="Shutdown_Click"
                                             Style="{StaticResource TaskbarButtonStyle}" />
                                 </UniformGrid>
+                                <Button x:Name="UpdateButton"
+                                        Content="Update"
+                                        Height="48"
+                                        Margin="4,6,4,0"
+                                        ToolTip="Lokale Version mit GitHub abgleichen und NWOS aktualisieren oder lokal neu installieren"
+                                        Click="Update_Click"
+                                        Style="{StaticResource TaskbarButtonStyle}" />
+                                <TextBlock x:Name="UpdateStatusText"
+                                           Margin="8,6,8,0"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Visibility="Collapsed" />
+                                <TextBlock x:Name="LocalVersionTextBlock"
+                                           Margin="8,5,8,0"
+                                           Foreground="#9FC4E8"
+                                           FontSize="11"
+                                           Text="Lokale Version: VPT3 3.5.1.2" />
                             </StackPanel>
                         </ScrollViewer>
                         <Border x:Name="SettingsPanelHost"

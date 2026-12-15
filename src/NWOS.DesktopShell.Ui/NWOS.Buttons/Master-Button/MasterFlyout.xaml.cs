@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -29,6 +31,7 @@ public partial class MasterFlyout : UserControl
     private readonly ObservableCollection<ConsoleEntry> _consoleMessages = new();
     private bool _consoleInitialized;
     private bool _settingsPanelOpen;
+    private bool _updateInProgress;
     private string? _activeChatTarget;
 
     public event Action<string>? SearchRequested;
@@ -99,6 +102,7 @@ public partial class MasterFlyout : UserControl
 
     private void PreparePopup()
     {
+        LocalVersionTextBlock.Text = $"Lokale Version: {NwosUpdateService.ReadLocalVersion()}";
         var workArea = SystemParameters.WorkArea;
         var maxWidth = Math.Max(240, workArea.Width - 2 * ScreenMargin);
         var width = Math.Min(MenuWidth + (_settingsPanelOpen ? SettingsPanelWidth : 0), maxWidth);
@@ -498,6 +502,79 @@ public partial class MasterFlyout : UserControl
         MenuBackgroundImage.Visibility = configuration.ShowMasterFlyoutBackground
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updateInProgress)
+        {
+            return;
+        }
+
+        _updateInProgress = true;
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            var localVersion = NwosUpdateService.ReadLocalVersion();
+            ShowUpdateStatus($"Prüfe GitHub auf eine neuere Version (lokal: {localVersion}) ...", isError: false);
+            using var checkTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+            var check = await NwosUpdateService.CheckForUpdateAsync(localVersion, checkTimeout.Token);
+
+            var confirmationText = check.IsNewer
+                ? $"Neue NWOS-Version auf GitHub gefunden.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\nCommit: {check.RemoteCommitTitle}\n\nJetzt herunterladen, die alte Version ersetzen und installieren?"
+                : $"Auf GitHub ist keine neuere Version verfügbar.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\n\nNWOS wird jetzt lokal neu installiert. Die Versionsnummer bleibt unverändert.";
+            var confirmation = MessageBox.Show(
+                Window.GetWindow(this),
+                confirmationText,
+                check.IsNewer ? "NWOS Update verfügbar" : "NWOS lokal neu installieren",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (confirmation != MessageBoxResult.Yes)
+            {
+                ShowUpdateStatus($"Update abgebrochen. Installierte Version: {localVersion}", isError: false);
+                return;
+            }
+
+            ShowUpdateStatus(
+                check.IsNewer
+                    ? $"Lade {check.RemoteVersion} von GitHub herunter und bereite die Installation vor ..."
+                    : $"Bereite die lokale Neuinstallation von {localVersion} vor ...",
+                isError: false);
+            var scriptPath = await NwosUpdateService.PrepareUpdateAsync(check, CancellationToken.None);
+
+            ShowUpdateStatus(
+                check.IsNewer
+                    ? $"{check.RemoteVersion} wird installiert. NWOS wird dabei neu gestartet ..."
+                    : $"Lokale Neuinstallation von {localVersion} läuft. NWOS wird dabei neu gestartet ...",
+                isError: false);
+            NwosUpdateService.StartApplyScript(scriptPath);
+            MasterPopup.IsOpen = false;
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            ShowUpdateStatus($"Update fehlgeschlagen: {ex.Message}", isError: true);
+            MessageBox.Show(
+                Window.GetWindow(this),
+                $"Das NWOS-Update konnte nicht durchgeführt werden.\n\n{ex.Message}",
+                "NWOS Update",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _updateInProgress = false;
+            UpdateButton.IsEnabled = true;
+        }
+    }
+
+    private void ShowUpdateStatus(string message, bool isError)
+    {
+        UpdateStatusText.Text = message;
+        UpdateStatusText.Foreground = new SolidColorBrush(
+            isError ? Color.FromRgb(252, 165, 165) : Color.FromRgb(213, 232, 250));
+        UpdateStatusText.Visibility = Visibility.Visible;
+        RefreshMenuLayout();
     }
 
     private void Restart_Click(object sender, RoutedEventArgs e)

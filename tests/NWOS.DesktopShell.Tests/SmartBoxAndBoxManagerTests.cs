@@ -58,6 +58,7 @@ public class BoxManagerTests
         Assert.True(manager.TryGetBox("legacy-box", out var box));
         Assert.Equal(SmartBox.DefaultOpacity, box.Opacity);
         Assert.False(box.IsCollapsed);
+        Assert.False(box.HasSavedPosition);
         Assert.Null(box.TintColor);
         Assert.Equal(SmartBox.DefaultIconSize, box.IconSize);
     }

@@ -16,6 +16,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using NWOS.Contracts;
+using NWOS.DesktopShell;
 using NWOS.DeviceChanger;
 using NWOS.DesktopShell.Ui.Button;
 using NWOS.DesktopShell.Ui.ViewModels;
@@ -113,8 +114,6 @@ namespace NWOS.DesktopShell.Ui
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
     }
-
-    public sealed record WidgetTypeItem(string WidgetTypeId, string DisplayName);
 
     public partial class MainWindow : Window
     {
@@ -214,7 +213,6 @@ namespace NWOS.DesktopShell.Ui
         private readonly ObservableCollection<BoxViewModel> _boxes = new();
         private readonly Dictionary<string, SmartBoxWindow> _boxWindows = new(StringComparer.Ordinal);
         private readonly ObservableCollection<WidgetViewModel> _widgets = new();
-        private readonly ObservableCollection<WidgetTypeItem> _widgetTypes = new();
         private readonly ObservableCollection<AppIconItem> _leftAppIcons = new();
         private readonly ObservableCollection<AppIconItem> _rightAppIcons = new();
         private readonly Dictionary<string, List<ConsoleChatTurn>> _consoleChatHistory = new(StringComparer.OrdinalIgnoreCase);
@@ -265,6 +263,7 @@ namespace NWOS.DesktopShell.Ui
             Loaded += (_, _) =>
             {
                 ApplyDeviceProfile();
+                SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
                 RegisterPopupTracking(this, new HashSet<DependencyObject>());
                 _keyboardHook = SetWindowsHookEx(WhKeyboardLl, _keyboardHookCallback, IntPtr.Zero, 0);
                 if (_keyboardHook == IntPtr.Zero)
@@ -277,6 +276,7 @@ namespace NWOS.DesktopShell.Ui
             };
             Closed += (_, _) =>
             {
+                SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
                 _taskbarPointerTimer.Stop();
                 _pinnedShortcutsTimer.Stop();
                 foreach (var boxWindow in _boxWindows.Values.ToList())
@@ -329,7 +329,6 @@ namespace NWOS.DesktopShell.Ui
 
             // Weitere ItemsSources zuweisen
             WidgetsItemsControl.ItemsSource = _widgets;
-            WidgetTypeComboBox.ItemsSource = _widgetTypes;
 
             _widgetRefreshTimer.Tick += async (_, _) => await RefreshWidgetsAsync();
             StateChanged += (_, _) =>
@@ -341,12 +340,52 @@ namespace NWOS.DesktopShell.Ui
             Loaded += async (_, _) => await InitializeAsync();
         }
 
+        private static Rect GetTaskbarWorkArea()
+        {
+            var workArea = SystemParameters.WorkArea;
+            if (workArea.Width > 0 && workArea.Height > 0)
+            {
+                return workArea;
+            }
+
+            return new Rect(
+                0,
+                0,
+                SystemParameters.PrimaryScreenWidth,
+                SystemParameters.PrimaryScreenHeight);
+        }
+
+        private double GetTaskbarTop(bool visible)
+        {
+            var workArea = GetTaskbarWorkArea();
+            return workArea.Bottom - (visible ? Height : TaskbarRevealHeight);
+        }
+
+        private void OnSystemParametersChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is not (nameof(SystemParameters.WorkArea)
+                or nameof(SystemParameters.PrimaryScreenWidth)
+                or nameof(SystemParameters.PrimaryScreenHeight)))
+            {
+                return;
+            }
+
+            Dispatcher.BeginInvoke(() =>
+            {
+                var workArea = GetTaskbarWorkArea();
+                Left = workArea.Left;
+                Width = Math.Max(120, workArea.Width);
+                Top = GetTaskbarTop(_taskbarVisible);
+            });
+        }
+
         private void ApplyDeviceProfile()
         {
+            var workArea = GetTaskbarWorkArea();
             Height = _deviceProfile.TaskbarHeight;
-            Top = SystemParameters.PrimaryScreenHeight - Height;
-            Width = SystemParameters.PrimaryScreenWidth;
-            Left = 0;
+            Width = Math.Max(120, workArea.Width);
+            Left = workArea.Left;
+            Top = GetTaskbarTop(_taskbarVisible);
 
             var isPhone = _deviceProfile.FormFactor == DeviceFormFactor.Phone;
             var isCompact = _deviceProfile.IsCompact;
@@ -460,9 +499,10 @@ namespace NWOS.DesktopShell.Ui
             }
 
             var cursor = transform.Value.Transform(new Point(cursorPosition.X, cursorPosition.Y));
-            var screenBottom = SystemParameters.PrimaryScreenHeight;
+            var workArea = GetTaskbarWorkArea();
+            var workAreaBottom = workArea.Bottom;
             var inTaskbarHorizontalRange = cursor.X >= Left && cursor.X <= Left + ActualWidth;
-            var atRevealEdge = inTaskbarHorizontalRange && cursor.Y >= screenBottom - EdgeActivationDistance;
+            var atRevealEdge = inTaskbarHorizontalRange && cursor.Y >= workAreaBottom - EdgeActivationDistance;
 
             if (atRevealEdge)
             {
@@ -474,7 +514,7 @@ namespace NWOS.DesktopShell.Ui
             var insideVisibleTaskbar = _taskbarVisible
                 && inTaskbarHorizontalRange
                 && cursor.Y >= Top
-                && cursor.Y <= screenBottom;
+                && cursor.Y <= workAreaBottom;
             if (insideVisibleTaskbar)
             {
                 _lastPointerInTaskbar = DateTime.UtcNow;
@@ -495,8 +535,8 @@ namespace NWOS.DesktopShell.Ui
             }
 
             _taskbarVisible = visible;
-            Top = SystemParameters.PrimaryScreenHeight
-                - (visible ? Height : TaskbarRevealHeight);
+            Left = GetTaskbarWorkArea().Left;
+            Top = GetTaskbarTop(visible);
         }
 
         private void RegisterPopupTracking(DependencyObject element, HashSet<DependencyObject> visited)
@@ -1443,9 +1483,26 @@ namespace NWOS.DesktopShell.Ui
                                 : 48;
                         var displayMode = box.TryGetProperty("displayMode", out var modeValue)
                             && modeValue.TryGetInt32(out var mode)
-                            && mode == 1
-                                ? "static"
+                                ? mode switch
+                                {
+                                    1 => "static",
+                                    2 => "click",
+                                    3 => "collapsed",
+                                    _ => "hover",
+                                }
                                 : "hover";
+                        if (displayMode == "static") isCollapsed = false;
+                        if (displayMode == "collapsed") isCollapsed = true;
+                        var positionX = box.TryGetProperty("positionX", out var positionXValue)
+                            && positionXValue.TryGetInt32(out var savedPositionX)
+                                ? savedPositionX
+                                : 0;
+                        var positionY = box.TryGetProperty("positionY", out var positionYValue)
+                            && positionYValue.TryGetInt32(out var savedPositionY)
+                                ? savedPositionY
+                                : 0;
+                        var hasSavedPosition = box.TryGetProperty("hasSavedPosition", out var savedPositionValue)
+                            && savedPositionValue.ValueKind == JsonValueKind.True;
                         var hasPassword = box.TryGetProperty("hasPassword", out var passwordValue)
                             && passwordValue.ValueKind == JsonValueKind.True;
                         var isLocked = box.TryGetProperty("isLocked", out var lockedValue)
@@ -1459,23 +1516,51 @@ namespace NWOS.DesktopShell.Ui
                             iconSize,
                             displayMode,
                             hasPassword,
-                            isLocked);
+                            isLocked,
+                            positionX,
+                            positionY);
                         foreach (var item in box.GetProperty("items").EnumerateArray())
-                            vm.Items.Add(new BoxItemViewModel(item.GetProperty("sourcePath").GetString()!));
+                        {
+                            var parsedItem = ParseBoxItem(item);
+                            if (parsedItem is not null)
+                            {
+                                vm.Items.Add(new BoxItemViewModel(parsedItem));
+                            }
+                        }
                         _boxes.Add(vm);
 
                         var window = new SmartBoxWindow(
                             vm,
                             SaveBoxCollapsedStateAsync,
+                            SaveBoxPositionAsync,
                             UnlockBoxAsync,
-                            LockBoxAsync);
+                            LockBoxAsync,
+                            AddBoxItemAsync,
+                            RemoveBoxItemAsync,
+                            (action, payload) => _cardinal.CallAsync(
+                                DesktopShellId,
+                                action,
+                                payload,
+                                action == "box.list"
+                                    ? PermissionScope.FileSystemRead
+                                    : PermissionScope.FileSystemWrite),
+                            () => _cardinal.LastError,
+                            DeleteBoxAsync);
                         var workArea = SystemParameters.WorkArea;
                         var column = boxIndex / 3;
                         var row = boxIndex % 3;
-                        window.Left = Math.Min(workArea.Left + 24 + column * 310, workArea.Right - window.Width);
-                        window.Top = workArea.Top + 80 + row * 190;
+                        window.Left = !hasSavedPosition
+                            ? Math.Min(workArea.Left + 24 + column * 310, workArea.Right - window.Width)
+                            : Math.Clamp(positionX, workArea.Left, workArea.Right - window.Width);
+                        window.Top = !hasSavedPosition
+                            ? workArea.Top + 80 + row * 190
+                            : Math.Clamp(positionY, workArea.Top, workArea.Bottom - 44);
                         _boxWindows[vm.BoxId] = window;
-                        window.Closed += (_, _) => _boxWindows.Remove(vm.BoxId);
+                        window.Closed += (_, _) =>
+                        {
+                            _boxWindows.Remove(vm.BoxId);
+                            _boxes.Remove(vm);
+                        };
                         window.Show();
                         boxIndex++;
                     }
@@ -1491,7 +1576,17 @@ namespace NWOS.DesktopShell.Ui
                     return response is not null;
                 }
 
-                private async Task<IReadOnlyList<string>?> UnlockBoxAsync(string boxId, string password)
+                private async Task<bool> SaveBoxPositionAsync(string boxId, int positionX, int positionY)
+                {
+                    using var response = await _cardinal.CallAsync(
+                        DesktopShellId,
+                        "box.update",
+                        new { boxId, positionX, positionY },
+                        PermissionScope.FileSystemWrite);
+                    return response is not null;
+                }
+
+                private async Task<IReadOnlyList<BoxItemData>?> UnlockBoxAsync(string boxId, string password)
                 {
                     using var unlocked = await _cardinal.CallAsync(
                         DesktopShellId,
@@ -1523,7 +1618,9 @@ namespace NWOS.DesktopShell.Ui
 
                         return box.GetProperty("items")
                             .EnumerateArray()
-                            .Select(item => item.GetProperty("sourcePath").GetString() ?? string.Empty)
+                            .Select(ParseBoxItem)
+                            .Where(item => item is not null)
+                            .Select(item => item!)
                             .ToArray();
                     }
 
@@ -1541,37 +1638,129 @@ namespace NWOS.DesktopShell.Ui
                     return response is not null;
                 }
 
+                private async Task<bool> DeleteBoxAsync(string boxId)
+                {
+                    using var response = await _cardinal.CallAsync(
+                        DesktopShellId,
+                        "box.delete",
+                        new { boxId },
+                        PermissionScope.FileSystemWrite);
+                    return response is not null;
+                }
+
+                private async Task<BoxItemData?> AddBoxItemAsync(string boxId, string sourcePath, BoxItemKind kind)
+                {
+                    using var response = await _cardinal.CallAsync(
+                        DesktopShellId,
+                        "box.addItem",
+                        new { boxId, sourcePath, kind = kind.ToString() },
+                        PermissionScope.FileSystemWrite);
+                    return response is null ? null : ParseBoxItem(response.RootElement);
+                }
+
+                private async Task<bool> RemoveBoxItemAsync(string boxId, string itemId)
+                {
+                    using var response = await _cardinal.CallAsync(
+                        DesktopShellId,
+                        "box.removeItem",
+                        new { boxId, itemId },
+                        PermissionScope.FileSystemWrite);
+                    return response is not null
+                        && response.RootElement.TryGetProperty("removed", out var removed)
+                        && removed.ValueKind == JsonValueKind.True;
+                }
+
+                private static BoxItemData? ParseBoxItem(JsonElement item)
+                {
+                    if (!item.TryGetProperty("sourcePath", out var sourcePathValue)
+                        || sourcePathValue.ValueKind != JsonValueKind.String)
+                    {
+                        return null;
+                    }
+
+                    var sourcePath = sourcePathValue.GetString();
+                    if (string.IsNullOrWhiteSpace(sourcePath))
+                    {
+                        return null;
+                    }
+
+                    var itemId = item.TryGetProperty("itemId", out var itemIdValue)
+                        && itemIdValue.ValueKind == JsonValueKind.String
+                            ? itemIdValue.GetString()
+                            : null;
+                    if (string.IsNullOrWhiteSpace(itemId))
+                    {
+                        itemId = Guid.NewGuid().ToString("N");
+                    }
+
+                    return new BoxItemData(itemId, sourcePath, ParseBoxItemKind(item, sourcePath));
+                }
+
+                private static BoxItemKind ParseBoxItemKind(JsonElement item, string sourcePath)
+                {
+                    if (item.TryGetProperty("kind", out var kindValue))
+                    {
+                        if (kindValue.ValueKind == JsonValueKind.Number
+                            && kindValue.TryGetInt32(out var numericKind)
+                            && Enum.IsDefined(typeof(BoxItemKind), numericKind))
+                        {
+                            return (BoxItemKind)numericKind;
+                        }
+
+                        if (kindValue.ValueKind == JsonValueKind.String
+                            && Enum.TryParse<BoxItemKind>(kindValue.GetString(), ignoreCase: true, out var parsedKind))
+                        {
+                            return parsedKind;
+                        }
+                    }
+
+                    if (Directory.Exists(sourcePath))
+                    {
+                        return BoxItemKind.Folder;
+                    }
+
+                    var extension = Path.GetExtension(sourcePath);
+                    if (extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+                        || extension.Equals(".url", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return BoxItemKind.Shortcut;
+                    }
+
+                    return BoxItemKind.File;
+                }
+
                 private async Task LoadWidgetsAsync()
                 {
-                    _widgetTypes.Clear();
+                    var displayNames = new Dictionary<string, string>(StringComparer.Ordinal);
                     using (var types = await _cardinal.CallAsync(
                         WidgetsId,
                         "widget.listTypes",
                         new { },
                         PermissionScope.FileSystemRead))
                     {
-                        if (types is null)
+                        if (types is not null)
                         {
-                            WidgetStatusText.Text = $"Widget-Typen konnten nicht geladen werden. {_cardinal.LastError}".Trim();
-                            return;
-                        }
+                            foreach (var type in types.RootElement.EnumerateArray())
+                            {
+                                if (!type.TryGetProperty("widgetTypeId", out var typeIdValue)
+                                    || !type.TryGetProperty("displayName", out var displayNameValue))
+                                {
+                                    continue;
+                                }
 
-                        foreach (var type in types.RootElement.EnumerateArray())
-                        {
-                            _widgetTypes.Add(new WidgetTypeItem(
-                                type.GetProperty("widgetTypeId").GetString()!,
-                                type.GetProperty("displayName").GetString()!));
+                                var typeId = typeIdValue.GetString();
+                                var displayName = displayNameValue.GetString();
+                                if (!string.IsNullOrWhiteSpace(typeId) && !string.IsNullOrWhiteSpace(displayName))
+                                {
+                                    displayNames[typeId] = displayName;
+                                }
+                            }
                         }
                     }
-                    WidgetTypeComboBox.SelectedIndex = _widgetTypes.Count > 0 ? 0 : -1;
-                    WidgetStatusText.Text = _widgetTypes.Count == 0
-                        ? "Es sind derzeit keine Widget-Typen verfügbar."
-                        : string.Empty;
 
                     using var doc = await _cardinal.CallAsync(WidgetsId, "widget.list", new { }, PermissionScope.FileSystemRead);
                     if (doc is null)
                     {
-                        WidgetStatusText.Text = $"Widget-Instanzen konnten nicht geladen werden. {_cardinal.LastError}".Trim();
                         return;
                     }
 
@@ -1579,52 +1768,23 @@ namespace NWOS.DesktopShell.Ui
                     foreach (var w in doc.RootElement.EnumerateArray())
                     {
                         var widgetTypeId = w.GetProperty("widgetTypeId").GetString()!;
-                        var displayName = _widgetTypes.FirstOrDefault(
-                            type => type.WidgetTypeId == widgetTypeId)?.DisplayName;
+                        displayNames.TryGetValue(widgetTypeId, out var displayName);
                         _widgets.Add(new WidgetViewModel(
                             w.GetProperty("instanceId").GetString()!,
                             widgetTypeId,
                             displayName));
                     }
-                }
 
-                private async void CreateWidget_Click(object sender, RoutedEventArgs e)
-                {
-                    if (WidgetTypeComboBox.SelectedValue is not string widgetTypeId)
+                    if (_widgets.Count > 0)
                     {
-                        WidgetStatusText.Text = "Wähle zuerst einen verfügbaren Widget-Typ aus.";
-                        return;
-                    }
-
-                    try
-                    {
-                        using var response = await _cardinal.CallAsync(
-                            WidgetsId,
-                            "widget.create",
-                            new { widgetTypeId },
-                            PermissionScope.FileSystemWrite);
-                        if (response is null)
-                        {
-                            WidgetStatusText.Text = $"Widget konnte nicht hinzugefügt werden. {_cardinal.LastError}".Trim();
-                            return;
-                        }
-
-                        var instanceId = response.RootElement.GetProperty("instanceId").GetString()
-                            ?? throw new InvalidDataException("Cardinal lieferte keine Widget-Instanz-ID.");
-                        var displayName = _widgetTypes.First(type => type.WidgetTypeId == widgetTypeId).DisplayName;
-                        var viewModel = new WidgetViewModel(instanceId, widgetTypeId, displayName);
-                        _widgets.Add(viewModel);
-                        WidgetPickerToggle.IsChecked = false;
-                        WidgetStatusText.Text = string.Empty;
                         if (WindowState != WindowState.Minimized)
                         {
                             _widgetRefreshTimer.Start();
                         }
-                        await RefreshWidgetAsync(viewModel);
                     }
-                    catch (Exception error)
+                    else
                     {
-                        WidgetStatusText.Text = $"Widget konnte nicht hinzugefügt werden: {error.Message}";
+                        _widgetRefreshTimer.Stop();
                     }
                 }
 
@@ -1644,8 +1804,7 @@ namespace NWOS.DesktopShell.Ui
                             PermissionScope.FileSystemWrite);
                         if (response is null)
                         {
-                            WidgetStatusText.Text = $"Widget konnte nicht entfernt werden. {_cardinal.LastError}".Trim();
-                            WidgetPickerToggle.IsChecked = true;
+                            Debug.WriteLine($"Widget konnte nicht entfernt werden. {_cardinal.LastError}".Trim());
                             return;
                         }
 
@@ -1661,8 +1820,7 @@ namespace NWOS.DesktopShell.Ui
                     }
                     catch (Exception error)
                     {
-                        WidgetStatusText.Text = $"Widget konnte nicht entfernt werden: {error.Message}";
-                        WidgetPickerToggle.IsChecked = true;
+                        Debug.WriteLine($"Widget konnte nicht entfernt werden: {error.Message}");
                     }
                 }
 
@@ -1742,7 +1900,8 @@ namespace NWOS.DesktopShell.Ui
                             if (sender is DependencyObject dragSource)
                             {
                                 DataObject dragData = new DataObject(typeof(AppIconItem), _draggedItem);
-                                DragDrop.DoDragDrop(dragSource, dragData, DragDropEffects.Move);
+                                dragData.SetData(DataFormats.FileDrop, new[] { _draggedItem.ExecutablePath });
+                                DragDrop.DoDragDrop(dragSource, dragData, DragDropEffects.Move | DragDropEffects.Copy);
                                 _draggedItem = null;
                             }
                         }
@@ -1835,6 +1994,7 @@ namespace NWOS.DesktopShell.Ui
 
         private async Task InitializeAsync()
         {
+            NwosUpdateService.EnsureLocalVersionFiles();
             try
             {
                 await LoadIconsAsync();
@@ -1852,6 +2012,17 @@ namespace NWOS.DesktopShell.Ui
             if (_widgets.Count > 0) _widgetRefreshTimer.Start();
 
             await RebuildSearchIndexAsync();
+
+            var updateError = NwosUpdateService.ConsumePendingErrorMessage();
+            if (!string.IsNullOrWhiteSpace(updateError))
+            {
+                MessageBox.Show(
+                    this,
+                    $"{updateError}\n\nProtokoll: {Path.Combine(NwosUpdateService.DataDirectory, "update.log")}",
+                    "NWOS Update",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         }
 
         private async Task RefreshWidgetsAsync()

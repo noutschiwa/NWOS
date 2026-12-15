@@ -39,6 +39,14 @@ $ErrorActionPreference = 'Stop'
 $SourceRoot = $PSScriptRoot
 $DataDir = Join-Path $env:LOCALAPPDATA 'NWOS'
 $AutoUpdateDisabledPath = Join-Path $DataDir 'autoupdate.disabled'
+$NwosVersion = 'VPT3 3.5.1.2'
+$VersionFilePath = Join-Path $SourceRoot 'version.txt'
+if (Test-Path -LiteralPath $VersionFilePath) {
+    $candidateVersion = ([System.IO.File]::ReadAllText($VersionFilePath)).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($candidateVersion)) {
+        $NwosVersion = $candidateVersion
+    }
+}
 
 function Write-Step([string]$Text) { Write-Host ""; Write-Host "==> $Text" -ForegroundColor Cyan }
 
@@ -124,6 +132,82 @@ function Publish-Project([string]$Project, [string]$OutputDir) {
     }
 }
 
+function Find-InstalledOllama {
+    $command = Get-Command ollama -ErrorAction SilentlyContinue
+    if ($command -and -not [string]::IsNullOrWhiteSpace($command.Source) -and (Test-Path -LiteralPath $command.Source)) {
+        return $command.Source
+    }
+
+    $roots = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $roots.Add((Join-Path $env:LOCALAPPDATA 'Programs\Ollama'))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
+        $roots.Add((Join-Path $env:ProgramFiles 'Ollama'))
+    }
+    $programFilesX86 = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+    if (-not [string]::IsNullOrWhiteSpace($programFilesX86)) {
+        $roots.Add((Join-Path $programFilesX86 'Ollama'))
+    }
+
+    foreach ($root in $roots) {
+        $candidate = Join-Path $root 'ollama.exe'
+        if (Test-Path -LiteralPath $candidate) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
+function Test-OllamaApi {
+    try {
+        $request = [System.Net.HttpWebRequest]::Create('http://127.0.0.1:11434/api/version')
+        $request.Proxy = New-Object System.Net.WebProxy
+        $request.Timeout = 3000
+        $request.ReadWriteTimeout = 3000
+        $response = $request.GetResponse()
+        try { return ([int]$response.StatusCode -eq 200) } finally { $response.Close() }
+    } catch {
+        return $false
+    }
+}
+
+function Start-InstalledOllama([string]$OllamaPath) {
+    if (Test-OllamaApi) { return }
+
+    Write-Host '  Starte die vorhandene Ollama-Installation ...'
+    $null = Start-Process -FilePath $OllamaPath -ArgumentList 'serve' -WindowStyle Hidden
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-OllamaApi) { return }
+        Start-Sleep -Seconds 2
+    }
+    Write-Warning 'Ollama wurde erkannt, der Dienst antwortet aber noch nicht unter http://127.0.0.1:11434. Die NWOS-Instanz ist trotzdem auf lokale KI eingestellt.'
+}
+
+function Enable-ExistingOllamaForInstance {
+    $ollama = Find-InstalledOllama
+    if (-not $ollama) {
+        Write-Host '  Ollama ist nicht installiert. Es wird kein Ollama-Download gestartet.'
+        return $false
+    }
+
+    Write-Host "  Ollama ist bereits installiert: $ollama"
+    Write-Host '  Der Ollama-Download wird uebersprungen. Ollama wird fuer diese NWOS-Instanz aktiviert.'
+    try {
+        [Environment]::SetEnvironmentVariable('NWOS_AI_PROVIDER', 'local', 'User')
+        [Environment]::SetEnvironmentVariable('NWOS_LOCAL_AI_MODEL', 'llama3.2', 'User')
+    } catch {
+        Write-Warning "Die Benutzerumgebung konnte nicht gesetzt werden: $($_.Exception.Message). Start-NWOS.bat aktiviert Ollama trotzdem fuer diese Instanz."
+    }
+    $env:NWOS_AI_PROVIDER = 'local'
+    $env:NWOS_LOCAL_AI_MODEL = 'llama3.2'
+    try { Start-InstalledOllama $ollama } catch {
+        Write-Warning "Ollama konnte nicht gestartet werden: $($_.Exception.Message)"
+    }
+    return $true
+}
+
 function New-Shortcut([string]$Path, [string]$Target, [string]$WorkDir, [string]$Description) {
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($Path)
@@ -180,6 +264,18 @@ Publish-Project 'src\NWOS.Bootstrap.Windows\NWOS.Bootstrap.Windows.csproj' (Join
 Publish-Project 'src\NWOS.DesktopShell.Ui\NWOS.DesktopShell.Ui.csproj' (Join-Path $InstallDir 'Ui')
 Publish-Project 'AutoUpdate\NWOS.AutoUpdate.csproj' (Join-Path $InstallDir 'AutoUpdate')
 
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+$versionEncoding = New-Object System.Text.UTF8Encoding($false)
+foreach ($versionTarget in @(
+    (Join-Path $InstallDir 'version.txt'),
+    (Join-Path $InstallDir 'Ui\version.txt'),
+    (Join-Path $DataDir 'version.txt')
+)) {
+    [System.IO.File]::WriteAllText($versionTarget, $NwosVersion + "`r`n", $versionEncoding)
+}
+[System.IO.File]::WriteAllText((Join-Path $DataDir 'update-source-repo.txt'), $SourceRoot, $versionEncoding)
+Write-Host "  Lokale Version gespeichert: $NwosVersion"
+
 # --- 5. Konfiguration ------------------------------------------------------------------
 Write-Step 'Konfiguration'
 $configPath = Join-Path $DataDir 'nwos.config.json'
@@ -235,17 +331,28 @@ if (-not [string]::IsNullOrWhiteSpace($VersionCommit)) {
     Write-Host "  Update-Version gespeichert: $($VersionCommit.Substring(0, [Math]::Min(12, $VersionCommit.Length)))"
 }
 
-# --- 6. Starter und Verknuepfungen -------------------------------------------------------
+# --- 6. Vorhandenes Ollama pruefen --------------------------------------------------------
+Write-Step 'Pruefe, ob Ollama bereits installiert ist'
+$activateExistingOllama = Enable-ExistingOllamaForInstance
+
+# --- 7. Starter und Verknuepfungen -------------------------------------------------------
 Write-Step 'Erstelle Starter und Verknuepfungen'
 $launcher = Join-Path $InstallDir 'Start-NWOS.bat'
-@(
+$launcherLines = @(
     '@echo off',
-    'rem Prueft zuerst auf Updates und startet danach Cardinal und die Oberflaeche.',
+    'rem Prueft zuerst auf Updates und startet danach Cardinal und die Oberflaeche.'
+)
+if ($activateExistingOllama) {
+    $launcherLines += 'set "NWOS_AI_PROVIDER=local"'
+    $launcherLines += 'set "NWOS_LOCAL_AI_MODEL=llama3.2"'
+}
+$launcherLines += @(
     'if exist "%~dp0AutoUpdate\NWOS.AutoUpdate.exe" "%~dp0AutoUpdate\NWOS.AutoUpdate.exe"',
     'tasklist /fi "imagename eq NWOS.Bootstrap.Windows.exe" | find /i "NWOS.Bootstrap.Windows" >nul || start "" /min "%~dp0Cardinal\NWOS.Bootstrap.Windows.exe"',
     'timeout /t 3 /nobreak >nul',
     'start "" "%~dp0Ui\NWOS.DesktopShell.Ui.exe"'
-) | Set-Content -Path $launcher -Encoding ASCII
+)
+$launcherLines | Set-Content -Path $launcher -Encoding ASCII
 
 $desktopLink = Join-Path ([Environment]::GetFolderPath('Desktop')) 'NWOS.lnk'
 $startMenuDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'NWOS'
@@ -254,33 +361,33 @@ New-Shortcut $desktopLink $launcher $InstallDir 'NWOS starten'
 New-Shortcut (Join-Path $startMenuDir 'NWOS.lnk') $launcher $InstallDir 'NWOS starten'
 Write-Host '  Verknuepfungen: Desktop und Startmenue.'
 
-# --- 7. Autostart ------------------------------------------------------------------------
+# --- 8. Autostart ------------------------------------------------------------------------
 if (-not $NoAutostart -and (Ask-YesNo 'NWOS-Kern (Cardinal, inkl. Alice-Schutz) bei der Anmeldung automatisch starten?')) {
     $runValue = 'cmd.exe /c start "" /min "' + $launcher + '"'
     Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'NWOS' -Value $runValue
     Write-Host '  Autostart eingerichtet (nur fuer diesen Benutzer).'
 }
 
-# --- 8. Deinstallations-Eintrag ------------------------------------------------------------
+# --- 9. Deinstallations-Eintrag ------------------------------------------------------------
 Write-Step 'Registriere Deinstallation (Windows-Einstellungen > Apps)'
 Copy-Item (Join-Path $SourceRoot 'Uninstall-NWOS.ps1') (Join-Path $InstallDir 'Uninstall-NWOS.ps1') -Force
 $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NWOS'
 New-Item -Path $uninstallKey -Force | Out-Null
 Set-ItemProperty -Path $uninstallKey -Name 'DisplayName' -Value 'NWOS - NightWing Operating System'
-Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value '0.1.0'
+Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value $NwosVersion
 Set-ItemProperty -Path $uninstallKey -Name 'Publisher' -Value 'NWOS'
 Set-ItemProperty -Path $uninstallKey -Name 'InstallLocation' -Value $InstallDir
 Set-ItemProperty -Path $uninstallKey -Name 'UninstallString' -Value ('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $InstallDir 'Uninstall-NWOS.ps1') + '"')
 New-ItemProperty -Path $uninstallKey -Name 'NoModify' -Value 1 -PropertyType DWord -Force | Out-Null
 
-# --- 9. Optional: Shell-Registrierung ---------------------------------------------------------
+# --- 10. Optional: Shell-Registrierung --------------------------------------------------------
 if ($OfferShellRegistration) {
     Write-Step 'Optional: NWOS als Windows-Shell registrieren'
     Write-Host 'ACHTUNG: Ersetzt nach dem naechsten Login den normalen Windows-Desktop. Vorher in einer VM testen!' -ForegroundColor Yellow
     & (Join-Path $InstallDir 'Cardinal\NWOS.Bootstrap.Windows.exe') register-shell
 }
 
-# --- 10. Start ------------------------------------------------------------------------------------
+# --- 11. Start ------------------------------------------------------------------------------------
 Write-Step 'Fertig'
 Write-Host "NWOS ist installiert in: $InstallDir" -ForegroundColor Green
 Write-Host 'Start: Desktop-Verknuepfung "NWOS" oder Startmenue.'

@@ -9,4 +9,8 @@
     <RootNamespace>NWOS.AutoUpdate</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\src\NWOS.Core\NWOS.Core.csproj" />
+  </ItemGroup>
+
 </Project>

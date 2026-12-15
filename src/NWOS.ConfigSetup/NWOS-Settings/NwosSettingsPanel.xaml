@@ -167,87 +167,172 @@
                                    FontSize="11"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,5" />
-                        <ItemsControl x:Name="SmartBoxesItemsControl">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="#B11B2636"
+                        <TextBlock Text="Box auswählen"
+                                   Foreground="#D5E8FA"
+                                   FontSize="11" />
+                        <ComboBox x:Name="SmartBoxSelector"
+                                  DisplayMemberPath="Name"
+                                  Margin="0,2,0,8"
+                                  SelectionChanged="SmartBoxSelector_SelectionChanged" />
+                        <Border x:Name="BoxSettingsEditor"
+                                Background="#B11B2636"
+                                BorderBrush="#506AADE4"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="9"
+                                Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Text="Name"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11" />
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,2,0,6"
+                                         Padding="5,3" />
+
+                                <DockPanel>
+                                    <TextBlock Text="Transparenz"
+                                               Foreground="#D5E8FA"
+                                               FontSize="11" />
+                                    <TextBlock Text="{Binding Transparency, StringFormat={}{0:P0}}"
+                                               Foreground="#EAF5FF"
+                                               FontSize="11"
+                                               HorizontalAlignment="Right" />
+                                </DockPanel>
+                                <Slider Minimum="0"
+                                        Maximum="0.8"
+                                        Value="{Binding Transparency, UpdateSourceTrigger=PropertyChanged}"
+                                        Margin="0,0,0,6" />
+
+                                <TextBlock Text="Farbe"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11" />
+                                <Grid Margin="0,2,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="28" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="22"
+                                            Height="22"
+                                            CornerRadius="4"
                                             BorderBrush="#506AADE4"
                                             BorderThickness="1"
-                                            CornerRadius="7"
-                                            Padding="9"
-                                            Margin="0,0,0,8">
-                                        <StackPanel>
-                                            <DockPanel Margin="0,0,0,7">
-                                                <TextBlock Text="▣"
-                                                           FontSize="16"
-                                                           Foreground="#7DD3FC"
-                                                           Margin="0,0,7,0" />
-                                                <TextBlock Text="SmartBox"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#EAF5FF"
-                                                           VerticalAlignment="Center" />
-                                            </DockPanel>
-                                            <TextBlock Text="Name" Foreground="#D5E8FA" FontSize="11" />
-                                            <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                                                     Margin="0,2,0,6"
-                                                     Padding="5,3" />
-                                            <DockPanel>
-                                                <TextBlock Text="Deckkraft" Foreground="#D5E8FA" FontSize="11" />
-                                                <TextBlock Text="{Binding Opacity, StringFormat={}{0:P0}}"
-                                                           Foreground="#EAF5FF"
-                                                           FontSize="11"
-                                                           HorizontalAlignment="Right" />
-                                            </DockPanel>
-                                            <Slider Minimum="0.2"
-                                                    Maximum="1"
-                                                    Value="{Binding Opacity, UpdateSourceTrigger=PropertyChanged}"
-                                                    Margin="0,0,0,5" />
-                                            <TextBlock Text="Farbe (#RRGGBB, leer = Standard)"
-                                                       Foreground="#D5E8FA"
-                                                       FontSize="11" />
-                                            <TextBox Text="{Binding TintColor, UpdateSourceTrigger=PropertyChanged}"
-                                                     Margin="0,2,0,6"
-                                                     Padding="5,3" />
-                                            <TextBlock Text="Symbolgröße (16–128 px)"
-                                                       Foreground="#D5E8FA"
-                                                       FontSize="11" />
-                                            <TextBox Text="{Binding IconSizeText, UpdateSourceTrigger=PropertyChanged}"
-                                                     Margin="0,2,0,6"
-                                                     Padding="5,3" />
-                                            <TextBlock Text="Anzeigemodus"
-                                                       Foreground="#D5E8FA"
-                                                       FontSize="11" />
-                                            <ComboBox SelectedValue="{Binding DisplayMode, Mode=TwoWay}"
-                                                      SelectedValuePath="Tag"
-                                                      Margin="0,2,0,7">
-                                                <ComboBoxItem Content="Bei Hover" Tag="hover" />
-                                                <ComboBoxItem Content="Dauerhaft" Tag="static" />
-                                            </ComboBox>
-                                            <TextBlock Text="{Binding PasswordStatus}"
-                                                       Foreground="#D5E8FA"
-                                                       FontSize="11"
-                                                       Margin="0,3,0,4" />
-                                            <PasswordBox x:Name="BoxPasswordInput"
-                                                         Margin="0,0,0,5"
-                                                         Padding="5,3" />
-                                            <DockPanel>
-                                                <Button Content="Passwort setzen/ändern"
-                                                        Padding="7,4"
-                                                        Click="SaveBoxPassword_Click" />
-                                                <Button Content="Schutz entfernen"
-                                                        DockPanel.Dock="Right"
-                                                        Padding="7,4"
-                                                        Click="RemoveBoxPassword_Click" />
-                                            </DockPanel>
-                                            <Button Content="Box speichern"
-                                                    HorizontalAlignment="Right"
-                                                    Padding="9,4"
-                                                    Click="SaveBoxAppearance_Click" />
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                            Background="{Binding TintBrush}"
+                                            Opacity="{Binding Opacity}" />
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding TintColor, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Farbe als #RRGGBB oder leer für Standard"
+                                             Margin="6,0,0,0"
+                                             Padding="5,3" />
+                                </Grid>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button Content="Standard"
+                                            Tag=""
+                                            Click="BoxColorPreset_Click"
+                                            Padding="5,2"
+                                            Margin="0,0,4,4"
+                                            FontSize="10" />
+                                    <Button Content="Blau"
+                                            Tag="#3A7BD5"
+                                            Background="#3A7BD5"
+                                            Foreground="White"
+                                            Click="BoxColorPreset_Click"
+                                            Padding="5,2"
+                                            Margin="0,0,4,4"
+                                            FontSize="10" />
+                                    <Button Content="Violett"
+                                            Tag="#8B5CF6"
+                                            Background="#8B5CF6"
+                                            Foreground="White"
+                                            Click="BoxColorPreset_Click"
+                                            Padding="5,2"
+                                            Margin="0,0,4,4"
+                                            FontSize="10" />
+                                    <Button Content="Grün"
+                                            Tag="#22C55E"
+                                            Background="#22C55E"
+                                            Foreground="White"
+                                            Click="BoxColorPreset_Click"
+                                            Padding="5,2"
+                                            Margin="0,0,4,4"
+                                            FontSize="10" />
+                                    <Button Content="Rot"
+                                            Tag="#EF4444"
+                                            Background="#EF4444"
+                                            Foreground="White"
+                                            Click="BoxColorPreset_Click"
+                                            Padding="5,2"
+                                            Margin="0,0,4,4"
+                                            FontSize="10" />
+                                    <Button Content="Orange"
+                                            Tag="#F59E0B"
+                                            Background="#F59E0B"
+                                            Foreground="White"
+                                            Click="BoxColorPreset_Click"
+                                            Padding="5,2"
+                                            Margin="0,0,4,4"
+                                            FontSize="10" />
+                                </WrapPanel>
+
+                                <TextBlock Text="Symbolgröße (16–128 px)"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11" />
+                                <TextBox Text="{Binding IconSizeText, UpdateSourceTrigger=PropertyChanged}"
+                                         Margin="0,2,0,6"
+                                         Padding="5,3" />
+
+                                <TextBlock Text="Öffnungs- und Schließverhalten"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11" />
+                                <ComboBox SelectedValue="{Binding DisplayMode, Mode=TwoWay}"
+                                          SelectedValuePath="Tag"
+                                          Margin="0,2,0,4">
+                                    <ComboBoxItem Content="Mit Maus-Hover öffnen/schließen" Tag="hover" />
+                                    <ComboBoxItem Content="Mit Klick öffnen/schließen" Tag="click" />
+                                    <ComboBoxItem Content="Dauerhaft geöffnet" Tag="static" />
+                                    <ComboBoxItem Content="Dauerhaft geschlossen" Tag="collapsed" />
+                                </ComboBox>
+                                <TextBlock Text="Hover: öffnet beim Darüberfahren. Klick: öffnet/schließt über den Pfeil oder Doppelklick auf den Namen. Der Name bleibt zum Verschieben ziehbar."
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="10"
+                                           Margin="0,0,0,8" />
+
+                                <TextBlock Text="Passwort / Sichtschutz"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11" />
+                                <TextBlock x:Name="BoxPasswordStatusText"
+                                           Text="{Binding PasswordStatus}"
+                                           Foreground="#D5E8FA"
+                                           FontSize="11"
+                                           Margin="0,2,0,4" />
+                                <PasswordBox x:Name="BoxPasswordInput"
+                                             Margin="0,0,0,5"
+                                             Padding="5,3" />
+                                <DockPanel>
+                                    <Button Content="Passwort setzen/ändern"
+                                            Padding="7,4"
+                                            Click="SaveBoxPassword_Click" />
+                                    <Button Content="Schutz entfernen"
+                                            DockPanel.Dock="Right"
+                                            Padding="7,4"
+                                            IsEnabled="{Binding CanRemovePassword}"
+                                            Click="RemoveBoxPassword_Click" />
+                                </DockPanel>
+
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button Content="Box löschen ..."
+                                            Padding="8,4"
+                                            Foreground="#FCA5A5"
+                                            Background="#3A1E1E"
+                                            BorderBrush="#7F1D1D"
+                                            Click="DeleteBox_Click" />
+                                    <Button Content="Box-Einstellungen speichern"
+                                            DockPanel.Dock="Right"
+                                            Padding="9,4"
+                                            Click="SaveBoxAppearance_Click" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
                         <TextBlock Text="Die Designoptionen werden sofort im Master-Flyout sichtbar."
                                    TextWrapping="Wrap"
                                    Foreground="#9CA3AF"

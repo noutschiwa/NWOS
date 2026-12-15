@@ -7,8 +7,14 @@ public enum BoxDisplayMode
     /// <summary>Box öffnet bei Mouseover, schließt beim Verlassen (Abschnitt 18).</summary>
     Hover,
 
-    /// <summary>Box bleibt dauerhaft geöffnet, bis der Nutzer sie manuell schließt (Abschnitt 18).</summary>
+    /// <summary>Box bleibt dauerhaft geöffnet (Abschnitt 18).</summary>
     Static,
+
+    /// <summary>Box wird über die Schaltfläche im Titel geöffnet und geschlossen.</summary>
+    Click,
+
+    /// <summary>Box bleibt dauerhaft geschlossen.</summary>
+    Collapsed,
 }
 
 public sealed record BoxItem(
@@ -54,6 +60,7 @@ public sealed class SmartBox
     public int Height { get; set; } = 240;
     public int PositionX { get; set; }
     public int PositionY { get; set; }
+    public bool HasSavedPosition { get; set; }
     public double Opacity { get; set; } = DefaultOpacity;
     public bool IsCollapsed { get; set; }
     public string? TintColor { get; set; }
@@ -221,6 +228,13 @@ public sealed class SmartBox
     public BoxItem AddItem(string sourcePath, BoxItemKind kind)
     {
         var item = new BoxItem(Guid.NewGuid().ToString("N"), sourcePath, kind, DateTimeOffset.UtcNow);
+        _items.Add(item);
+        return item;
+    }
+
+    internal BoxItem RestoreItem(string itemId, string sourcePath, BoxItemKind kind, DateTimeOffset addedAt)
+    {
+        var item = new BoxItem(itemId, sourcePath, kind, addedAt);
         _items.Add(item);
         return item;
     }

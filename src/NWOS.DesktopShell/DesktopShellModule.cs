@@ -113,6 +113,9 @@ public sealed class DesktopShellModule : IModule
                 b.DisplayMode,
                 b.Width,
                 b.Height,
+                b.PositionX,
+                b.PositionY,
+                b.HasSavedPosition,
                 b.Opacity,
                 b.IsCollapsed,
                 b.TintColor,
@@ -201,6 +204,8 @@ public sealed class DesktopShellModule : IModule
         string? newTint = null;
         var tintSpecified = false;
         int? newIconSize = null;
+        int? newPositionX = null;
+        int? newPositionY = null;
         BoxDisplayMode? newDisplayMode = null;
         var changed = false;
         var passwordSpecified = root.TryGetProperty("password", out var passwordElement);
@@ -288,6 +293,28 @@ public sealed class DesktopShellModule : IModule
             changed = true;
         }
 
+        if (root.TryGetProperty("positionX", out var positionXElement))
+        {
+            if (positionXElement.ValueKind != JsonValueKind.Number
+                || !positionXElement.TryGetInt32(out var value))
+            {
+                throw new ArgumentException("positionX muss eine ganze Zahl sein.");
+            }
+            newPositionX = value;
+            changed = true;
+        }
+
+        if (root.TryGetProperty("positionY", out var positionYElement))
+        {
+            if (positionYElement.ValueKind != JsonValueKind.Number
+                || !positionYElement.TryGetInt32(out var value))
+            {
+                throw new ArgumentException("positionY muss eine ganze Zahl sein.");
+            }
+            newPositionY = value;
+            changed = true;
+        }
+
         if (root.TryGetProperty("displayMode", out var modeElement))
         {
             newDisplayMode = modeElement.ValueKind == JsonValueKind.String
@@ -295,12 +322,15 @@ public sealed class DesktopShellModule : IModule
                 {
                     "hover" => BoxDisplayMode.Hover,
                     "static" => BoxDisplayMode.Static,
+                    "click" => BoxDisplayMode.Click,
+                    "collapsed" => BoxDisplayMode.Collapsed,
                     _ => null,
                 }
                 : null;
             if (newDisplayMode is null)
             {
-                throw new ArgumentException("displayMode muss \"hover\" oder \"static\" sein.");
+                throw new ArgumentException(
+                    "displayMode muss \"hover\", \"static\", \"click\" oder \"collapsed\" sein.");
             }
             changed = true;
         }
@@ -308,7 +338,14 @@ public sealed class DesktopShellModule : IModule
         if (!changed && !passwordSpecified)
         {
             throw new ArgumentException(
-                "box.update braucht mindestens ein unterstütztes Feld: name, opacity, isCollapsed, tintColor, iconSize, displayMode oder password.");
+                "box.update braucht mindestens ein unterstütztes Feld: name, opacity, isCollapsed, tintColor, iconSize, displayMode, positionX, positionY oder password.");
+        }
+
+        if (newDisplayMode is null
+            && newCollapsed is not null
+            && (box.DisplayMode is BoxDisplayMode.Static or BoxDisplayMode.Collapsed))
+        {
+            throw new ArgumentException("Der Zustand kann bei diesem Anzeigemodus nicht manuell geändert werden.");
         }
 
         if (newName is not null) box.Name = newName;
@@ -316,7 +353,33 @@ public sealed class DesktopShellModule : IModule
         if (newCollapsed is not null) box.IsCollapsed = newCollapsed.Value;
         if (tintSpecified) box.TintColor = newTint;
         if (newIconSize is not null) box.IconSize = newIconSize.Value;
-        if (newDisplayMode is not null) box.DisplayMode = newDisplayMode.Value;
+        if (newPositionX is not null) box.PositionX = newPositionX.Value;
+        if (newPositionY is not null) box.PositionY = newPositionY.Value;
+        if (newPositionX is not null || newPositionY is not null) box.HasSavedPosition = true;
+        if (newDisplayMode is not null)
+        {
+            box.DisplayMode = newDisplayMode.Value;
+            if (newDisplayMode == BoxDisplayMode.Static)
+            {
+                box.IsCollapsed = false;
+            }
+            else if (newDisplayMode == BoxDisplayMode.Collapsed)
+            {
+                box.IsCollapsed = true;
+            }
+            else if (newDisplayMode == BoxDisplayMode.Hover)
+            {
+                box.IsCollapsed = true;
+            }
+            else if (newCollapsed is not null)
+            {
+                box.IsCollapsed = newCollapsed.Value;
+            }
+        }
+        else if (newCollapsed is not null)
+        {
+            box.IsCollapsed = newCollapsed.Value;
+        }
         if (passwordSpecified)
         {
             box.SetPassword(newPassword);
@@ -426,6 +489,9 @@ public sealed class DesktopShellModule : IModule
         box.DisplayMode,
         box.Width,
         box.Height,
+        box.PositionX,
+        box.PositionY,
+        box.HasSavedPosition,
         box.Opacity,
         box.IsCollapsed,
         box.TintColor,

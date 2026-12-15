@@ -1,10 +1,40 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="AgentSessionsTreeProjectOrder">{}</component>
   <component name="AutoImportSettings">
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="5c341bf9-257d-4a7e-b227-52c8c96c6602" name="Changes" comment="" />
+    <list default="true" id="5c341bf9-257d-4a7e-b227-52c8c96c6602" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/AutoUpdate/NWOS.AutoUpdate.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/AutoUpdate/NWOS.AutoUpdate.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/AutoUpdate/Program.cs" beforeDir="false" afterPath="$PROJECT_DIR$/AutoUpdate/Program.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Install-NWOS.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/Install-NWOS.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/Build-Setup.ps1" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/Build-Setup.ps1" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/install_full_desktop.py" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/install_full_desktop.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/local_ai_installer.py" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/local_ai_installer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/tests/test_full_windows_installer.py" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/tests/test_full_windows_installer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/tests/test_local_ai_installer.py" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/tests/test_local_ai_installer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portable-Desktop.exe" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portable-Desktop.exe" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Setup.exe" beforeDir="false" afterPath="$PROJECT_DIR$/Setup.exe" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/SmartBoxWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/SmartBoxWindow.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/SmartBoxWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/SmartBoxWindow.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/ViewModels/BoxViewModel.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/ViewModels/BoxViewModel.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell/BoxManager.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell/BoxManager.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell/DesktopShellModule.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell/DesktopShellModule.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell/SmartBox.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell/SmartBox.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/NWOS.DesktopShell.Tests/DesktopShellModuleTests.cs" beforeDir="false" afterPath="$PROJECT_DIR$/tests/NWOS.DesktopShell.Tests/DesktopShellModuleTests.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/NWOS.DesktopShell.Tests/NWOS.DesktopShell.Tests.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/tests/NWOS.DesktopShell.Tests/NWOS.DesktopShell.Tests.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/NWOS.DesktopShell.Tests/SmartBoxAndBoxManagerTests.cs" beforeDir="false" afterPath="$PROJECT_DIR$/tests/NWOS.DesktopShell.Tests/SmartBoxAndBoxManagerTests.cs" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -89,13 +119,13 @@
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "git-widget-placeholder": "main",
     "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "C:/NWOS/NWOS",
+    "last_opened_file_path": "C:/NWOS VPT3 3.5.1.2/NWOS VPT3 3.5.1.2",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
     "node.js.selected.package.eslint": "(autodetect)",
     "node.js.selected.package.tslint": "(autodetect)",
     "nodejs_package_manager_path": "npm",
-    "settings.editor.selected.configurable": "com.intellij.air.settings.ai.providers"
+    "settings.editor.selected.configurable": "com.intellij.air.settings.localApps"
   }
 }]]></component>
   <component name="SharedIndexes">

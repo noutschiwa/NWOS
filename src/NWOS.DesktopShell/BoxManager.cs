@@ -54,6 +54,7 @@ public sealed class BoxManager
                 Height = record.Height,
                 PositionX = record.PositionX,
                 PositionY = record.PositionY,
+                HasSavedPosition = record.HasSavedPosition,
                 Opacity = record.Opacity,
                 IsCollapsed = record.IsCollapsed,
                 TintColor = record.TintColor,
@@ -68,7 +69,11 @@ public sealed class BoxManager
 
             foreach (var item in record.Items)
             {
-                box.AddItem(item.SourcePath, item.Kind);
+                var itemId = string.IsNullOrWhiteSpace(item.ItemId)
+                    ? Guid.NewGuid().ToString("N")
+                    : item.ItemId;
+                var addedAt = item.AddedAt == default ? DateTimeOffset.UtcNow : item.AddedAt;
+                box.RestoreItem(itemId, item.SourcePath, item.Kind, addedAt);
             }
 
             _boxes[box.BoxId] = box;
@@ -86,6 +91,7 @@ public sealed class BoxManager
             Height = b.Height,
             PositionX = b.PositionX,
             PositionY = b.PositionY,
+            HasSavedPosition = b.HasSavedPosition,
             Opacity = b.Opacity,
             IsCollapsed = b.IsCollapsed,
             TintColor = b.TintColor,
@@ -111,6 +117,7 @@ public sealed class BoxManager
         public int Height { get; init; }
         public int PositionX { get; init; }
         public int PositionY { get; init; }
+        public bool HasSavedPosition { get; init; }
         public double Opacity { get; init; } = SmartBox.DefaultOpacity;
         public bool IsCollapsed { get; init; }
         public string? TintColor { get; init; }

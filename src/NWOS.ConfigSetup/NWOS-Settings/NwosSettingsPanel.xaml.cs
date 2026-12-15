@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -9,19 +10,114 @@ using NWOS.ConfigSetup;
 
 namespace NWOS.DesktopShell.Ui;
 
-public sealed class BoxAppearanceSettingsItem
+public sealed class BoxAppearanceSettingsItem : INotifyPropertyChanged
 {
     public string BoxId { get; init; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-    public double Opacity { get; set; } = 0.85;
-    public string? TintColor { get; set; }
-    public string IconSizeText { get; set; } = "48";
-    public string DisplayMode { get; set; } = "hover";
-    public bool HasPassword { get; set; }
-    public bool IsLocked { get; set; }
+    private string _name = string.Empty;
+    private double _opacity = 0.85;
+    private string? _tintColor;
+    private string _iconSizeText = "48";
+    private string _displayMode = "hover";
+    private bool _hasPassword;
+    private bool _isLocked;
+
+    public string Name { get => _name; set => SetField(ref _name, value); }
+    public double Opacity
+    {
+        get => _opacity;
+        set
+        {
+            if (SetField(ref _opacity, value))
+            {
+                OnPropertyChanged(nameof(Transparency));
+            }
+        }
+    }
+    public double Transparency
+    {
+        get => 1.0 - _opacity;
+        set
+        {
+            var opacity = Math.Clamp(1.0 - value, 0.2, 1.0);
+            Opacity = opacity;
+        }
+    }
+    public string? TintColor
+    {
+        get => _tintColor;
+        set
+        {
+            if (SetField(ref _tintColor, value))
+            {
+                OnPropertyChanged(nameof(TintBrush));
+            }
+        }
+    }
+    public Brush TintBrush
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(_tintColor))
+            {
+                try
+                {
+                    return new SolidColorBrush((Color)ColorConverter.ConvertFromString(_tintColor));
+                }
+                catch (Exception error) when (error is FormatException or NotSupportedException)
+                {
+                }
+            }
+
+            return new SolidColorBrush(Color.FromRgb(112, 128, 144));
+        }
+    }
+    public string IconSizeText { get => _iconSizeText; set => SetField(ref _iconSizeText, value); }
+    public string DisplayMode { get => _displayMode; set => SetField(ref _displayMode, value); }
+    public bool HasPassword
+    {
+        get => _hasPassword;
+        set
+        {
+            if (SetField(ref _hasPassword, value))
+            {
+                OnPropertyChanged(nameof(PasswordStatus));
+                OnPropertyChanged(nameof(CanRemovePassword));
+            }
+        }
+    }
+    public bool CanRemovePassword => HasPassword;
+    public bool IsLocked
+    {
+        get => _isLocked;
+        set
+        {
+            if (SetField(ref _isLocked, value))
+            {
+                OnPropertyChanged(nameof(PasswordStatus));
+            }
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public string PasswordStatus => !HasPassword
         ? "Kein Box-Sichtschutz eingerichtet."
         : IsLocked ? "Passwortschutz aktiv – Box ist gesperrt." : "Passwortschutz aktiv – Box ist entsperrt.";
+
+    private bool SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return false;
+        }
+
+        field = value;
+        OnPropertyChanged(propertyName);
+        return true;
+    }
+
+    private void OnPropertyChanged(string? propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
 public sealed record WidgetTypeSettingsItem(string WidgetTypeId, string DisplayName);
@@ -55,7 +151,7 @@ public partial class NwosSettingsPanel : UserControl
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "NWOS");
         _configStore = new ConfigStore(configDirectory);
-        SmartBoxesItemsControl.ItemsSource = _boxes;
+        SmartBoxSelector.ItemsSource = _boxes;
         WidgetTypeComboBox.ItemsSource = _widgetTypes;
         WidgetsItemsControl.ItemsSource = _widgets;
         ShowCategory("General");
@@ -119,6 +215,7 @@ public partial class NwosSettingsPanel : UserControl
 
     private async Task LoadSmartBoxesAsync()
     {
+        var selectedBoxId = (SmartBoxSelector.SelectedItem as BoxAppearanceSettingsItem)?.BoxId;
         _boxes.Clear();
         BoxesStatusText.Text = string.Empty;
         if (BoxMessageRequested is null)
@@ -138,8 +235,13 @@ public partial class NwosSettingsPanel : UserControl
         {
             var displayMode = box.TryGetProperty("displayMode", out var mode)
                 && mode.TryGetInt32(out var modeValue)
-                && modeValue == 1
-                    ? "static"
+                    ? modeValue switch
+                    {
+                        1 => "static",
+                        2 => "click",
+                        3 => "collapsed",
+                        _ => "hover",
+                    }
                     : "hover";
             var opacity = box.TryGetProperty("opacity", out var opacityValue)
                 && opacityValue.TryGetDouble(out var opacityNumber)
@@ -170,6 +272,24 @@ public partial class NwosSettingsPanel : UserControl
         if (_boxes.Count == 0)
         {
             BoxesStatusText.Text = "Noch keine Boxen vorhanden.";
+        }
+        SmartBoxSelector.SelectedItem = _boxes.FirstOrDefault(box => box.BoxId == selectedBoxId)
+            ?? _boxes.FirstOrDefault();
+    }
+
+    private void SmartBoxSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var selectedBox = SmartBoxSelector.SelectedItem as BoxAppearanceSettingsItem;
+        BoxSettingsEditor.DataContext = selectedBox;
+        BoxSettingsEditor.Visibility = selectedBox is null ? Visibility.Collapsed : Visibility.Visible;
+        BoxPasswordInput.Clear();
+    }
+
+    private void BoxColorPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string color } && BoxSettingsEditor.DataContext is BoxAppearanceSettingsItem box)
+        {
+            box.TintColor = string.IsNullOrWhiteSpace(color) ? null : color;
         }
     }
 
@@ -316,8 +436,10 @@ public partial class NwosSettingsPanel : UserControl
                 return;
             }
 
+            var createdBoxId = response.RootElement.GetProperty("boxId").GetString();
             NewBoxNameTextBox.Clear();
             await LoadSmartBoxesAsync();
+            SmartBoxSelector.SelectedItem = _boxes.FirstOrDefault(box => box.BoxId == createdBoxId);
             if (string.IsNullOrEmpty(BoxesStatusText.Text))
             {
                 BoxesStatusText.Text = $"„{name}“ wurde erstellt.";
@@ -336,118 +458,117 @@ public partial class NwosSettingsPanel : UserControl
 
     private async void SaveBoxPassword_Click(object sender, RoutedEventArgs e)
     {
-            if (!TryGetPasswordInput(sender, out var box, out var passwordBox))
+        var box = SmartBoxSelector.SelectedItem as BoxAppearanceSettingsItem;
+        var password = BoxPasswordInput.Password;
+        if (box is null)
+        {
+            BoxesStatusText.Text = "Wähle zuerst eine Box aus.";
+            return;
+        }
+        if (password.Length is < 8 or > 128)
+        {
+            BoxesStatusText.Text = "Das Passwort muss 8 bis 128 Zeichen lang sein.";
+            return;
+        }
+
+        await UpdateBoxPasswordAsync(box, password);
+    }
+
+    private async void RemoveBoxPassword_Click(object sender, RoutedEventArgs e)
+    {
+        if (SmartBoxSelector.SelectedItem is not BoxAppearanceSettingsItem box)
+        {
+            BoxesStatusText.Text = "Wähle zuerst eine Box aus.";
+            return;
+        }
+
+        await UpdateBoxPasswordAsync(box, null);
+    }
+
+    private async Task UpdateBoxPasswordAsync(BoxAppearanceSettingsItem box, string? password)
+    {
+        if (BoxMessageRequested is null)
+        {
+            BoxesStatusText.Text = "Cardinal ist nicht verfügbar; Änderungen wurden nicht gespeichert.";
+            return;
+        }
+
+        try
+        {
+            using var response = await BoxMessageRequested(
+                "box.update",
+                new { boxId = box.BoxId, password });
+            BoxPasswordInput.Clear();
+            if (response is null)
             {
+                BoxesStatusText.Text =
+                    $"Passwortänderung fehlgeschlagen. Eine geschützte Box muss zuerst entsperrt werden. {BoxMessageError?.Invoke()}".Trim();
                 return;
             }
 
-            var password = passwordBox.Password;
-            if (password.Length is < 8 or > 128)
+            await LoadSmartBoxesAsync();
+            BoxesStatusText.Text = password is null
+                ? "Der Box-Sichtschutz wurde entfernt."
+                : "Das Box-Passwort wurde gesetzt. Die Box ist jetzt gesperrt.";
+            BoxAppearanceChanged?.Invoke();
+        }
+        catch (Exception error)
+        {
+            BoxPasswordInput.Clear();
+            BoxesStatusText.Text = $"Passwortänderung fehlgeschlagen: {error.Message}";
+        }
+    }
+
+    private async void DeleteBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (SmartBoxSelector.SelectedItem is not BoxAppearanceSettingsItem box)
+        {
+            BoxesStatusText.Text = "Wähle zuerst eine Box aus.";
+            return;
+        }
+        if (BoxMessageRequested is null)
+        {
+            BoxesStatusText.Text = "Cardinal ist nicht verfügbar; die Box wurde nicht gelöscht.";
+            return;
+        }
+
+        var confirmation = MessageBox.Show(
+            Window.GetWindow(this),
+            $"Möchten Sie die Box \"{box.Name}\" wirklich dauerhaft löschen?\n\nDie Box wird geschlossen und aus den Einstellungen entfernt. Die verknüpften Dateien und Programme bleiben erhalten.",
+            "NWOS-Einstellungen - Box löschen",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            using var response = await BoxMessageRequested("box.delete", new { boxId = box.BoxId });
+            if (response is null)
             {
-                BoxesStatusText.Text = "Das Passwort muss 8 bis 128 Zeichen lang sein.";
+                BoxesStatusText.Text =
+                    $"Box konnte nicht gelöscht werden. {BoxMessageError?.Invoke()}".Trim();
                 return;
             }
-            await UpdateBoxPasswordAsync(box, password, passwordBox);
+
+            var deletedName = box.Name;
+            await LoadSmartBoxesAsync();
+            BoxesStatusText.Text = $"„{deletedName}“ wurde gelöscht.";
+            BoxAppearanceChanged?.Invoke();
         }
-
-        private async void RemoveBoxPassword_Click(object sender, RoutedEventArgs e)
+        catch (Exception error)
         {
-            if (!TryGetPasswordInput(sender, out var box, out var passwordBox))
-            {
-                return;
-            }
-
-            await UpdateBoxPasswordAsync(box, null, passwordBox);
+            BoxesStatusText.Text = $"Box konnte nicht gelöscht werden: {error.Message}";
         }
-
-        private async Task UpdateBoxPasswordAsync(
-            BoxAppearanceSettingsItem box,
-            string? password,
-            PasswordBox passwordBox)
-        {
-            if (BoxMessageRequested is null)
-            {
-                BoxesStatusText.Text = "Cardinal ist nicht verfügbar; Änderungen wurden nicht gespeichert.";
-                return;
-            }
-
-            try
-            {
-                using var response = await BoxMessageRequested(
-                    "box.update",
-                    new { boxId = box.BoxId, password });
-                passwordBox.Clear();
-                if (response is null)
-                {
-                    BoxesStatusText.Text =
-                        $"Passwortänderung fehlgeschlagen. Eine geschützte Box muss zuerst entsperrt werden. {BoxMessageError?.Invoke()}".Trim();
-                    return;
-                }
-
-                box.HasPassword = password is not null;
-                box.IsLocked = password is not null;
-                SmartBoxesItemsControl.Items.Refresh();
-                BoxesStatusText.Text = password is null
-                    ? "Der Box-Sichtschutz wurde entfernt."
-                    : "Das Box-Passwort wurde gesetzt. Die Box ist jetzt gesperrt.";
-                BoxAppearanceChanged?.Invoke();
-            }
-            catch (Exception error)
-            {
-                passwordBox.Clear();
-                BoxesStatusText.Text = $"Passwortänderung fehlgeschlagen: {error.Message}";
-            }
-        }
-
-        private bool TryGetPasswordInput(
-            object sender,
-            out BoxAppearanceSettingsItem box,
-            out PasswordBox passwordBox)
-        {
-            box = null!;
-            passwordBox = null!;
-            if (sender is not FrameworkElement { DataContext: BoxAppearanceSettingsItem item })
-            {
-                return false;
-            }
-
-            var container = SmartBoxesItemsControl.ItemContainerGenerator.ContainerFromItem(item);
-            var input = container is null ? null : FindVisualChild<PasswordBox>(container);
-            if (input is null)
-            {
-                BoxesStatusText.Text = "Das Passwortfeld wurde nicht gefunden.";
-                return false;
-            }
-
-            box = item;
-            passwordBox = input;
-            return true;
-        }
-
-        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
-        {
-            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
-            {
-                var child = VisualTreeHelper.GetChild(parent, index);
-                if (child is T match)
-                {
-                    return match;
-                }
-
-                var descendant = FindVisualChild<T>(child);
-                if (descendant is not null)
-                {
-                    return descendant;
-                }
-            }
-
-            return null;
     }
 
     private async void SaveBoxAppearance_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: BoxAppearanceSettingsItem box })
+        if (SmartBoxSelector.SelectedItem is not BoxAppearanceSettingsItem box)
         {
+            BoxesStatusText.Text = "Wähle zuerst eine Box aus.";
             return;
         }
 
@@ -460,7 +581,7 @@ public partial class NwosSettingsPanel : UserControl
         }
         if (!double.IsFinite(box.Opacity) || box.Opacity is < 0.2 or > 1.0)
         {
-            BoxesStatusText.Text = "Die Deckkraft muss zwischen 20 % und 100 % liegen.";
+            BoxesStatusText.Text = "Die Transparenz muss zwischen 0 % und 80 % liegen.";
             return;
         }
         if (!int.TryParse(box.IconSizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var iconSize)
@@ -503,9 +624,7 @@ public partial class NwosSettingsPanel : UserControl
                 return;
             }
 
-            box.Name = name;
-            box.TintColor = tintColor;
-            box.IconSizeText = iconSize.ToString(CultureInfo.InvariantCulture);
+            await LoadSmartBoxesAsync();
             BoxesStatusText.Text = $"„{name}“ wurde gespeichert.";
             BoxAppearanceChanged?.Invoke();
         }

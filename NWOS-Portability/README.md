@@ -49,13 +49,16 @@ messages for user confirmation rather than executing them directly.
 The Python core does not yet start the WPF interface.
 
 The C# and Python chat clients support a local OpenAI-compatible inference
-server such as Ollama. To install NWOS with Ollama and its default model, run
+server such as Ollama. Setup checks whether Ollama is already installed. When
+it is, the Ollama installer download is skipped and that installation is
+activated for the NWOS instance through `Start-NWOS.bat`. To install NWOS with
+Ollama and its default model when Ollama is missing, run
 `NWOS-Setup.bat --with-local-ai`; this downloads and verifies the official
 Ollama installer and downloads `llama3.2`. The large Ollama installer is not
 embedded in `Setup.exe`; a local `OllamaSetup.exe` and its matching
 `sha256sum.txt` may instead be placed beside Setup.exe for offline installation.
-Interactive setup offers the same installation prompt; `--without-local-ai`
-skips the prompt.
+Interactive setup offers the same installation prompt only when Ollama is
+missing; `--without-local-ai` skips the check and the prompt.
 The default endpoint is `http://127.0.0.1:11434/v1/chat/completions`; optional
 `NWOS_LOCAL_AI_URL` and `NWOS_LOCAL_AI_MODEL` values configure a different
 loopback server and model. Non-loopback endpoints and redirects are refused so

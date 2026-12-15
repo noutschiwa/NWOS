@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import tempfile
 import unittest
 import zipfile
@@ -10,12 +11,14 @@ import setup_exe
 
 
 class FullWindowsInstallerTests(unittest.TestCase):
-    def _create_payload(self, root: Path) -> Path:
+    def _create_payload(self, root: Path, version: str | None = "VPT3 3.5.1.2") -> Path:
         payload = root / "NWOS-Full-Desktop.zip"
         with zipfile.ZipFile(payload, "w") as archive:
             archive.writestr("Application/NWOS.Bootstrap.Windows.exe", b"cardinal")
             archive.writestr("Application/NWOS.DesktopShell.Ui.exe", b"taskbar")
             archive.writestr("Application/NWOS.DesktopShell.Ui.dll", b"runtime")
+            if version is not None:
+                archive.writestr("version.txt", version)
         return payload
 
     def test_installs_the_full_taskbar_desktop_and_launches_its_launcher(self) -> None:
@@ -38,10 +41,21 @@ class FullWindowsInstallerTests(unittest.TestCase):
             self.assertEqual(install_dir.resolve(), installed)
             self.assertTrue((installed / "Application" / "NWOS.Bootstrap.Windows.exe").is_file())
             self.assertTrue((installed / "Application" / "NWOS.DesktopShell.Ui.exe").is_file())
+            self.assertEqual(
+                "VPT3 3.5.1.2",
+                (installed / install_full_desktop.VERSION_FILENAME).read_text(encoding="utf-8").strip(),
+            )
+            self.assertEqual(
+                "VPT3 3.5.1.2",
+                (installed / "Application" / install_full_desktop.VERSION_FILENAME).read_text(encoding="utf-8").strip(),
+            )
             self.assertTrue((installed / install_full_desktop.INSTALL_MARKER).is_file())
+            marker = json.loads((installed / install_full_desktop.INSTALL_MARKER).read_text(encoding="utf-8"))
+            self.assertEqual("VPT3 3.5.1.2", marker["nwosVersion"])
             launcher = (installed / "Start-NWOS.bat").read_text(encoding="ascii")
             self.assertIn("Application\\NWOS.Bootstrap.Windows.exe", launcher)
             self.assertIn("Application\\NWOS.DesktopShell.Ui.exe", launcher)
+            self.assertNotIn("NWOS_AI_PROVIDER", launcher)
             self.assertNotIn("NWOS-Portable-Desktop.exe", launcher)
             self.assertEqual(
                 ["cmd.exe", "/c", str(installed / "Start-NWOS.bat")],
@@ -136,6 +150,7 @@ class FullWindowsInstallerTests(unittest.TestCase):
 
     def test_interactive_setup_offers_local_ai_installation(self) -> None:
         with (
+            patch.object(install_full_desktop, "find_installed_ollama", return_value=None),
             patch.object(install_full_desktop.sys.stdin, "isatty", return_value=True),
             patch("builtins.input", return_value="j"),
             patch.object(install_full_desktop, "install") as install,
@@ -143,6 +158,37 @@ class FullWindowsInstallerTests(unittest.TestCase):
             self.assertEqual(0, install_full_desktop.main(["--no-launch"]))
 
         self.assertTrue(install.call_args.kwargs["with_local_ai"])
+
+    def test_existing_ollama_skips_download_prompt_and_activates_instance(self) -> None:
+        with (
+            patch.object(
+                install_full_desktop,
+                "find_installed_ollama",
+                return_value=r"C:\Ollama\ollama.exe",
+            ),
+            patch("builtins.input") as prompt,
+            patch.object(install_full_desktop, "install") as install,
+        ):
+            self.assertEqual(0, install_full_desktop.main(["--no-launch"]))
+
+        prompt.assert_not_called()
+        self.assertTrue(install.call_args.kwargs["with_local_ai"])
+
+    def test_without_local_ai_leaves_existing_ollama_unchanged(self) -> None:
+        with (
+            patch.object(
+                install_full_desktop,
+                "find_installed_ollama",
+                return_value=r"C:\Ollama\ollama.exe",
+            ),
+            patch.object(install_full_desktop, "install") as install,
+        ):
+            self.assertEqual(
+                0,
+                install_full_desktop.main(["--without-local-ai", "--no-launch"]),
+            )
+
+        self.assertFalse(install.call_args.kwargs["with_local_ai"])
 
     def test_setup_can_skip_the_local_ai_prompt(self) -> None:
         with (
@@ -179,6 +225,34 @@ class FullWindowsInstallerTests(unittest.TestCase):
                 )
 
             local_ai.assert_called_once_with("llama3.2", None)
+            launcher = (install_dir / "Start-NWOS.bat").read_text(encoding="ascii")
+            self.assertIn('set "NWOS_AI_PROVIDER=local"', launcher)
+            self.assertIn('set "NWOS_LOCAL_AI_MODEL=llama3.2"', launcher)
+
+    def test_refuses_to_activate_an_unsafe_model_name_for_the_instance(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            payload = self._create_payload(root)
+            install_dir = root / "NWOS"
+
+            with (
+                patch.object(install_full_desktop.os, "name", "nt"),
+                patch.object(install_full_desktop, "_stop_installed_processes"),
+                patch.object(install_full_desktop, "_create_shortcuts"),
+                patch.object(install_full_desktop, "install_local_ai") as local_ai,
+                self.assertRaisesRegex(RuntimeError, "cannot be stored"),
+            ):
+                install_full_desktop.install(
+                    install_dir,
+                    payload=payload,
+                    launch=False,
+                    with_local_ai=True,
+                    local_ai_model="llama3.2&calc",
+                )
+
+            local_ai.assert_not_called()
+            launcher = (install_dir / "Start-NWOS.bat").read_text(encoding="ascii")
+            self.assertNotIn("NWOS_AI_PROVIDER", launcher)
 
     def test_setup_keeps_portable_install_available_as_explicit_option(self) -> None:
         with (

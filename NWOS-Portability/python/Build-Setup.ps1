@@ -47,10 +47,17 @@ finally {
     }
 }
 
+$versionSource = Join-Path $repositoryRoot "version.txt"
+if (-not (Test-Path -LiteralPath $versionSource)) {
+    throw "The local NWOS version file is missing: $versionSource"
+}
+$payloadVersionFile = Join-Path $fullDesktopDirectory "version.txt"
+Copy-Item -LiteralPath $versionSource -Destination $payloadVersionFile -Force
+
 if (Test-Path $payloadArchive) {
     Remove-Item -LiteralPath $payloadArchive -Force
 }
-Compress-Archive -Path $applicationDirectory `
+Compress-Archive -Path @($applicationDirectory, $payloadVersionFile) `
     -DestinationPath $payloadArchive `
     -CompressionLevel Optimal
 

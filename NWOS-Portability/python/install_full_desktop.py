@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -11,11 +12,77 @@ import tempfile
 from typing import Sequence
 import zipfile
 
-from local_ai_installer import install_local_ai
+from local_ai_installer import find_installed_ollama, install_local_ai
 
 
 INSTALL_MARKER = "nwos-full-desktop.install.json"
 INSTALL_NAME = "NWOS Full Desktop"
+VERSION_FILENAME = "version.txt"
+DEFAULT_VERSION = "VPT3 3.5.1.2"
+
+
+def _local_data_directory() -> Path | None:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    return Path(local_app_data) / "NWOS" if local_app_data else None
+
+
+def _should_write_user_version(install_dir: Path) -> bool:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if not local_app_data:
+        return False
+    try:
+        install_dir.resolve().relative_to(Path(local_app_data).resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _write_version_files(
+    install_dir: Path,
+    version: str,
+    *,
+    write_user_data: bool | None = None,
+) -> None:
+    normalized = version.strip()
+    if not normalized:
+        return
+    contents = normalized + "\r\n"
+    targets = [
+        install_dir / VERSION_FILENAME,
+        install_dir / "Application" / VERSION_FILENAME,
+    ]
+    if write_user_data is None:
+        write_user_data = _should_write_user_version(install_dir)
+    if write_user_data:
+        data_dir = _local_data_directory()
+        if data_dir is not None:
+            targets.append(data_dir / VERSION_FILENAME)
+    for target in targets:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(contents, encoding="utf-8")
+
+
+def _record_update_source_path() -> None:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if not local_app_data or not getattr(sys, "frozen", False):
+        return
+    try:
+        executable = Path(sys.executable).resolve()
+    except OSError:
+        return
+    if not executable.is_file() or executable.suffix.lower() != ".exe":
+        return
+    try:
+        executable.relative_to(Path(tempfile.gettempdir()).resolve())
+        return
+    except (OSError, ValueError):
+        pass
+    try:
+        data_dir = Path(local_app_data) / "NWOS"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        (data_dir / "update-source.txt").write_text(str(executable), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def default_install_directory() -> Path:
@@ -69,18 +136,31 @@ def _stop_installed_processes(install_dir: Path) -> None:
         raise RuntimeError(f"Could not stop the existing NWOS desktop: {detail}")
 
 
-def _write_launcher(install_dir: Path) -> Path:
-    launcher = install_dir / "Start-NWOS.bat"
-    launcher.write_text(
-        "@echo off\r\n"
-        "setlocal\r\n"
-        'set "NWOS_ROOT=%~dp0"\r\n'
-        'tasklist /fi "imagename eq NWOS.Bootstrap.Windows.exe" | find /i "NWOS.Bootstrap.Windows.exe" >nul\r\n'
-        "if errorlevel 1 start \"\" /min \"%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe\"\r\n"
-        "timeout /t 3 /nobreak >nul\r\n"
-        'start "" "%NWOS_ROOT%Application\\NWOS.DesktopShell.Ui.exe"\r\n',
-        encoding="ascii",
+def _validate_instance_model(model: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", model):
+        raise ValueError("The local AI model name cannot be stored for this NWOS instance")
+
+
+def _write_launcher(install_dir: Path, *, local_ai_model: str | None = None) -> Path:
+    lines = [
+        "@echo off",
+        "setlocal",
+        'set "NWOS_ROOT=%~dp0"',
+    ]
+    if local_ai_model is not None:
+        _validate_instance_model(local_ai_model)
+        lines.append('set "NWOS_AI_PROVIDER=local"')
+        lines.append(f'set "NWOS_LOCAL_AI_MODEL={local_ai_model}"')
+    lines.extend(
+        [
+            'tasklist /fi "imagename eq NWOS.Bootstrap.Windows.exe" | find /i "NWOS.Bootstrap.Windows.exe" >nul',
+            'if errorlevel 1 start "" /min "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe"',
+            "timeout /t 3 /nobreak >nul",
+            'start "" "%NWOS_ROOT%Application\\NWOS.DesktopShell.Ui.exe"',
+        ]
     )
+    launcher = install_dir / "Start-NWOS.bat"
+    launcher.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
     return launcher
 
 
@@ -148,6 +228,9 @@ def _extract_payload(payload: Path, install_dir: Path) -> None:
         if not (application / "NWOS.DesktopShell.Ui.exe").is_file():
             raise RuntimeError("The NWOS package is missing its full taskbar interface.")
         shutil.copytree(application, install_dir / "Application", dirs_exist_ok=True)
+        version_file = staging / VERSION_FILENAME
+        if version_file.is_file():
+            shutil.copy2(version_file, install_dir / VERSION_FILENAME)
 
 
 def _is_recognized_install(install_dir: Path) -> bool:
@@ -193,15 +276,34 @@ def install(
     install_dir.mkdir(parents=True, exist_ok=True)
     _stop_installed_processes(install_dir)
     _extract_payload(payload or _bundled_payload_path(), install_dir)
+    version = DEFAULT_VERSION
+    version_path = install_dir / VERSION_FILENAME
+    if version_path.is_file():
+        try:
+            existing_version = version_path.read_text(encoding="utf-8").strip()
+            if existing_version:
+                version = existing_version
+        except OSError:
+            pass
+    try:
+        _write_version_files(install_dir, version)
+    except OSError:
+        pass
+    _record_update_source_path()
     launcher = _write_launcher(install_dir)
     _create_shortcuts(install_dir, launcher)
     (install_dir / INSTALL_MARKER).write_text(
-        json.dumps({"name": INSTALL_NAME, "version": 1}, indent=2),
+        json.dumps(
+            {"name": INSTALL_NAME, "version": 1, "nwosVersion": version},
+            indent=2,
+        ),
         encoding="utf-8",
     )
     if with_local_ai:
         try:
+            _validate_instance_model(local_ai_model)
             install_local_ai(local_ai_model, ollama_installer)
+            _write_launcher(install_dir, local_ai_model=local_ai_model)
         except (OSError, RuntimeError, ValueError) as error:
             raise RuntimeError(
                 f"NWOS was installed, but local AI setup failed: {error}"
@@ -239,7 +341,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     local_ai_options.add_argument(
         "--with-local-ai",
         action="store_true",
-        help="Install Ollama, download a local model, and enable local AI (large download)",
+        help="Use Ollama for this NWOS instance; download it only when it is not already installed",
     )
     local_ai_options.add_argument(
         "--without-local-ai",
@@ -255,15 +357,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     with_local_ai = args.with_local_ai
-    if (
-        not args.uninstall
-        and not args.with_local_ai
-        and not args.without_local_ai
-        and sys.stdin.isatty()
-    ):
-        print("Local AI downloads the Ollama installer and a model (several GB).")
-        answer = input("Install Ollama and enable local AI now? [y/N] ").strip().lower()
-        with_local_ai = answer in {"y", "yes", "j", "ja"}
+    if not args.uninstall and not args.with_local_ai and not args.without_local_ai:
+        if find_installed_ollama():
+            print(
+                "Ollama ist bereits installiert. Der Ollama-Download wird übersprungen "
+                "und Ollama für diese NWOS-Instanz aktiviert."
+            )
+            with_local_ai = True
+        elif sys.stdin.isatty():
+            print("Local AI downloads the Ollama installer and a model (several GB).")
+            answer = input("Install Ollama and enable local AI now? [y/N] ").strip().lower()
+            with_local_ai = answer in {"y", "yes", "j", "ja"}
     try:
         install_dir = args.install_dir or default_install_directory()
         if args.uninstall:

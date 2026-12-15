@@ -168,49 +168,6 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <ToggleButton x:Name="WidgetPickerToggle"
-                          Content="Widgets +"
-                          Padding="7,4"
-                          Background="#262932"
-                          Foreground="#F3F4F6"
-                          BorderBrush="#4B5563"
-                          BorderThickness="1"
-                          ToolTip="Verfügbare Widgets hinzufügen" />
-            <Popup x:Name="WidgetPickerPopup"
-                   IsOpen="{Binding IsChecked, ElementName=WidgetPickerToggle, Mode=TwoWay}"
-                   PlacementTarget="{Binding ElementName=WidgetPickerToggle}"
-                   Placement="Top"
-                   VerticalOffset="-6"
-                   StaysOpen="False"
-                   AllowsTransparency="True">
-                <Border Background="#1E1E24"
-                        BorderBrush="#4B5563"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="10"
-                        Width="250">
-                    <StackPanel>
-                        <TextBlock Text="Widget hinzufügen"
-                                   Foreground="#F3F4F6"
-                                   FontWeight="SemiBold"
-                                   Margin="0,0,0,7" />
-                        <ComboBox x:Name="WidgetTypeComboBox"
-                                  DisplayMemberPath="DisplayName"
-                                  SelectedValuePath="WidgetTypeId"
-                                  MinWidth="220"
-                                  Padding="5,3" />
-                        <Button Content="Hinzufügen"
-                                Click="CreateWidget_Click"
-                                Margin="0,7,0,0"
-                                Padding="7,4" />
-                        <TextBlock x:Name="WidgetStatusText"
-                                   Foreground="#FCA5A5"
-                                   FontSize="10"
-                                   TextWrapping="Wrap"
-                                   Margin="0,6,0,0" />
-                    </StackPanel>
-                </Border>
-            </Popup>
         </StackPanel>
 
         <!-- ZONE 2: Navigation, WS1 & Alice-Suche -->
