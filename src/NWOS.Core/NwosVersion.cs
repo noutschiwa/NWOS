@@ -87,15 +87,8 @@ public sealed record NwosVersion(
             return 1;
         }
 
-        var comparison = PrototypeNumber.CompareTo(other.PrototypeNumber);
-        if (comparison != 0) return comparison;
-        comparison = UpdateNumber.CompareTo(other.UpdateNumber);
-        if (comparison != 0) return comparison;
-        comparison = UnderUpdateNumber.CompareTo(other.UnderUpdateNumber);
-        if (comparison != 0) return comparison;
-        comparison = AdminNumber.CompareTo(other.AdminNumber);
-        if (comparison != 0) return comparison;
-        return BugFixNumber.CompareTo(other.BugFixNumber);
+        return (PrototypeNumber, UpdateNumber, UnderUpdateNumber, AdminNumber, BugFixNumber)
+            .CompareTo((other.PrototypeNumber, other.UpdateNumber, other.UnderUpdateNumber, other.AdminNumber, other.BugFixNumber));
     }
 
     public override string ToString()

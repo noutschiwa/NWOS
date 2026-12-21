@@ -50,7 +50,7 @@ internal static class NwosUpdateService
 
     public static NwosVersion ReadLocalVersion()
     {
-        foreach (var path in GetVersionFileCandidates())
+        foreach (var path in GetVersionWriteTargets())
         {
             try
             {
@@ -64,10 +64,7 @@ internal static class NwosUpdateService
                     return version;
                 }
             }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
             }
         }
@@ -105,23 +102,8 @@ internal static class NwosUpdateService
         {
             WriteVersionFiles(version);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private static IEnumerable<string> GetVersionFileCandidates()
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in GetVersionWriteTargets())
-        {
-            if (seen.Add(path))
-            {
-                yield return path;
-            }
         }
     }
 

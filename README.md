@@ -148,7 +148,7 @@ Die Registrierung betrifft nur das aktuelle Benutzerkonto. Der Installer verlang
 
 ### Orientierung in der NWOS-Taskleiste
 
-- **Master-Button links:** Öffnet das zentrale Master-Menü. Dort findest du Windows-Einstellungen, NWOS-Einstellungen, Energieeinstellungen, die Funktionen zum Neustarten, Herunterfahren oder Zurückwechseln zu Windows sowie die Schaltfläche **Update** und die Anzeige der lokalen Version. Das Update prüft GitHub (`noutschiwa/NWOS`, Branch `main`), lädt bei einer neueren Version das Archiv herunter und ersetzt die Installation; ohne neuere Version installiert es NWOS lokal neu, ohne die Versionsnummer zu ändern. Fortschritt und Fehler werden in `%LOCALAPPDATA%\NWOS\update.log` bzw. `update-result.txt` protokolliert.
+- **Master-Button links:** Öffnet das zentrale Master-Menü. Dort findest du Windows-Einstellungen, NWOS-Einstellungen, Energieeinstellungen, die Funktionen zum Neustarten, Herunterfahren oder Zurückwechseln zu Windows sowie die Schaltflächen **Update** und **Engine Connect** und die Anzeige der lokalen Version. Das Update prüft GitHub (`noutschiwa/NWOS`, Branch `main`), lädt bei einer neueren Version das Archiv herunter und ersetzt die Installation; ohne neuere Version installiert es NWOS lokal neu, ohne die Versionsnummer zu ändern. Fortschritt und Fehler werden in `%LOCALAPPDATA%\NWOS\update.log` bzw. `update-result.txt` protokolliert.
 - **Arbeitsflächen-Button:** Öffnet per Hover die Steuerung für virtuelle Desktops; dort lassen sich Arbeitsflächen wechseln, erstellen oder schließen.
 - **Suche und Alice:** Das Suchfeld durchsucht Apps und Einstellungen. Der Alice-Button startet die Suche beziehungsweise ohne Suchbegriff einen manuellen Sicherheits-Scan. Der separate **CAI**-Taskleistenknopf öffnet Alyas/Marcs Chatfenster.
 - **App-Hub in der Mitte:** Enthält angeheftete Apps. Apps lassen sich per Drag & Drop sortieren; Windows-Taskleisten-Verknüpfungen werden regelmäßig in den App-Hub übernommen. Über das Kontextmenü kannst du Apps starten, schließen oder aus dem Hub entfernen.
@@ -169,6 +169,17 @@ Smart Boxes sind frei platzierbare, schwebende Ablagefenster für Dateien, Ordne
 - **Im Box-Fenster:** Die Titelleiste lässt sich zum Verschieben ziehen; die Position wird gespeichert. Der Pfeil-Button pinnt die Box dauerhaft offen bzw. schließt sie wieder. Das Zahnrad öffnet die direkten Box-Einstellungen (Name, Transparenz, Farbe, Symbolgröße, Öffnungsverhalten, Passwort setzen/entfernen und **Box löschen ...** mit Bestätigung). Im Klick-Modus schaltet ein Doppelklick auf die Titelleiste die Box um.
 - **Drag & Drop:** Dateien, Ordner, Verknüpfungen und App-Hub-Kacheln lassen sich in eine Box ziehen. Elemente können per Doppelklick oder Kontextmenü **Öffnen** gestartet, über **Aus Box entfernen** entfernt oder zwischen Boxen verschoben werden. Beim Ziehen aus einer Box in den Explorer oder App-Hub wird das Element aus der Quellbox entfernt. Doppelte Einträge werden nicht mehrfach angelegt.
 - **Löschen:** Eine Box kann sowohl über das Zahnrad als auch in den NWOS-Einstellungen unter **Design** nach Bestätigung gelöscht werden. Die verknüpften Dateien und Programme bleiben erhalten. Die Box-Daten werden lokal in `%LOCALAPPDATA%\NWOS\smartboxes.json` gespeichert.
+
+### Engine Connect
+
+Engine Connect ist das Multi-Client-Arbeitssystem von NWOS. Es ist standardmäßig deaktiviert und wird im Master-Menü über **Engine Connect** als frei verschiebbares Einstellungsfenster geöffnet.
+
+- **Aktivierung und Status:** Im Panel lässt sich Engine Connect ein- und ausschalten. Angezeigt werden Verbindungsstatus, Gerätename, Port sowie die lokalen LAN-/WLAN-IP-Adressen. Die Einstellungen liegen lokal in `%LOCALAPPDATA%\NWOS\engine-connect.json` (oder im Verzeichnis `NWOS_CONFIG_DIR`).
+- **WLAN und USB:** Bei aktiviertem Engine Connect lauscht NWOS standardmäßig auf TCP-Port `47631`; UDP-Port `47632` beantwortet Discovery-Anfragen (`engineconnect.discover` → `engineconnect.announce`). USB-Geräte lassen sich über **USB-Geräte suchen** finden, sofern ADB installiert ist; alternativ verbindet sich ein per USB-Tethering angebundenes Gerät über die angezeigte IP-Adresse.
+- **Ausdrückliche Freigabe:** Jedes neue Gerät landet zunächst als ausstehende Anfrage mit sechsstelliger Prüfnummer im Panel. Erst **Zulassen** erzeugt ein Zugangstoken und speichert dessen Hash; **Ablehnen** verwirft die Anfrage. Autorisierte Geräte werden dauerhaft gespeichert, können entfernt werden und müssen sich bei späteren Verbindungen mit ihrem Token anmelden. Unterstützt werden Desktop-PCs, Laptops, Smartphones und Tablets.
+- **Erweiterter Bildschirm & Anordnung:** Autorisierte Geräte mit Bildschirmfähigkeit können über **Als Bildschirm** als Erweiterungsbildschirm angefordert werden. Im Bereich **Erweiterter Bildschirm** lässt sich die Anordnung über **Bildschirme anzeigen & anordnen** nach unten aufklappen. Die Ansicht orientiert sich an den Windows-Anzeigeeinstellungen: Alle lokalen Monitore und verbundenen Erweiterungsbildschirme erscheinen als nummerierte Kacheln (die ausgewählte Kachel ist blau hervorgehoben, weitere Kacheln grau). **Identifizieren** blendet auf lokalen Monitoren eine Nummernanzeige ein und sendet `screen.identify` an verbundene Geräte. Kacheln lassen sich anklicken, gedrückt halten und verschieben (mit Raster- und Kantenrasterung); **Anordnung übernehmen** lehnt überlappende Anordnungen ab, wendet die Positionen lokaler Monitore über die Windows-Anzeige-API (`SetDisplayConfig` mit `ChangeDisplaySettingsEx` als Rückfallebene) an und speichert bzw. sendet die Anordnung der Erweiterungsbildschirme (Index, Position, Auflösung) über `screen.extend`. Das Auswahlfeld **Diese Anzeigen erweitern** stellt die lokalen Bildschirme auf **Erweitern**, **Duplizieren** oder **Nur Bildschirm N** um und übernimmt dabei eine gespeicherte lokale Anordnung, sofern vorhanden. Die eigentliche Bildübertragung, Eingabeumleitung und ein virtueller Anzeigentreiber müssen vom Gegenstück bzw. einem passenden Windows-Treiber bereitgestellt werden und sind nicht Teil dieses Repositorys; die Umschaltung der lokalen Anzeigemodi setzt entsprechende Unterstützung durch den Windows-Grafiktreiber voraus.
+- **Gemeinsame Ressourcen:** Engine Connect erfasst lokal CPU-Kerne und -Auslastung, freien/gesamten RAM, GPU-Name und VRAM. Für CPU, GPU, RAM und VRAM lassen sich Freigabe und maximaler Anteil konfigurieren. Verbundene Geräte melden ihre Ressourcen über `resource.report`/`heartbeat`. Der Scheduler verteilt Aufgaben nach der Richtlinie **Dynamisch**, **Ausgeglichen** oder **Nur lokal** und bevorzugt Geräte mit passender Fähigkeit und freier Kapazität; die Schaltfläche **Verteilung mit Testaufgabe prüfen** zeigt die aktuelle Entscheidung. Die Ausführung zugewiesener Aufgaben (`task.assign`/`task.result`) übernimmt das jeweilige Gegenstück.
+- **Protokoll:** Die Kommunikation zwischen Engine-Connect-Gegenstellen ist zeilenbasiertes JSON über TCP (Nachrichtentypen u. a. `pair.request`, `pair.pending`, `pair.approved`, `pair.rejected`, `auth.request`, `auth.result`, `heartbeat`, `resource.report`, `screen.extend`, `screen.identify`, `screen.status`, `task.assign`, `task.result`, `disconnect`). Es werden keine Daten an Cloud-Dienste gesendet; Verbindungen sind nur im lokalen Netzwerk möglich, solange Engine Connect aktiviert ist.
 
 ### Von NWOS zurück zu Windows wechseln
 
@@ -214,7 +225,7 @@ Ohne `NWOS_AI_PROVIDER=local` bleibt OpenAI der Standard und benötigt weiterhin
 - Windows-Taste als Umschalter für das Master-Menü; weitere Windows-Tastenkombinationen werden weitergereicht.
 - App-Hub mit gespeicherten App-Verknüpfungen, Drag & Drop, Laufzeitindikator und Kontextmenü. Verknüpfungen aus der Windows-Taskleiste werden aus dem benutzerspezifischen TaskBar-Ordner importiert.
 - Smart Boxes mit frei verschiebbaren Boxen, gespeicherten Positionen, Hover-/Klick-/Dauerbetrieb, Passwort-Sichtschutz, Farb-/Transparenz-/Symbolgrößenanpassung, Drag & Drop zwischen Explorer, App-Hub und Boxen sowie Löschen per Zahnrad oder in den NWOS-Einstellungen unter **Design**.
-- Master-Menü mit Suche, NWOS-Einstellungen, Windows- und Energieeinstellungen, Admin-Funktionskanal, Neustart, Herunterfahren, **NWOS herunterfahren** zum sofortigen Wechsel zum Windows-Desktop sowie **Update** mit Anzeige der lokalen Version.
+- Master-Menü mit Suche, NWOS-Einstellungen, Windows- und Energieeinstellungen, Admin-Funktionskanal, Neustart, Herunterfahren, **NWOS herunterfahren** zum sofortigen Wechsel zum Windows-Desktop, **Update** mit Anzeige der lokalen Version sowie **Engine Connect** für Multi-Client-Arbeit über WLAN/USB.
 - Versions- und Updateverwaltung: `version.txt` im Projekt- und Installationsordner, Anzeige und Prüfung über `NwosVersion`/`NwosUpdateService` sowie automatische Update-Prüfung in `AutoUpdate`.
 - Shell-Registrierung und Wiederherstellung sind als explizite Bootstrap-Befehle verfügbar; die Registrierung erfolgt nicht automatisch bei der Standardinstallation.
 
@@ -248,6 +259,12 @@ Die Desktop-Shell-Tests ausführen:
 dotnet test tests\NWOS.DesktopShell.Tests\NWOS.DesktopShell.Tests.csproj
 ```
 
+Die Engine-Connect-Tests ausführen:
+
+```powershell
+dotnet test tests\NWOS.EngineConnect.Tests\NWOS.EngineConnect.Tests.csproj
+```
+
 Die Python-Installer- und Portabilitätstests ausführen:
 
 ```powershell
@@ -274,7 +291,8 @@ Für den normalen installierten Betrieb den Installer beziehungsweise `Start-NWO
 ```text
 NWOS/
 ├── src/
-│   ├── NWOS.DesktopShell.Ui/       # WPF-Oberfläche, Taskleiste, Smart Boxes, Update-Button
+│   ├── NWOS.DesktopShell.Ui/       # WPF-Oberfläche, Taskleiste, Smart Boxes, Update-Button, Engine-Connect-Panel
+│   ├── NWOS.EngineConnect/         # Engine-Connect-Kern: Autorisierung, LAN/USB, Ressourcen-Scheduler, Protokoll
 │   ├── NWOS.DesktopShell/          # Desktop-Shell-Logik, BoxManager und SmartBox
 │   ├── NWOS.Core/                  # Gemeinsame Typen, u. a. NwosVersion
 │   ├── NWOS.Bootstrap.Windows/     # Einstiegspunkt, Shell- und Startbefehle

@@ -35,6 +35,7 @@ public partial class MasterFlyout : UserControl
     private string? _activeChatTarget;
 
     public event Action<string>? SearchRequested;
+    public event Action? EngineConnectRequested;
     public Func<AllowedConsoleAction, Task>? ConsoleActionRequested { get; set; }
     public Func<string, bool>? ConsoleTextCommandRequested { get; set; }
     public Func<string, string, Task<string>>? ChatMessageRequested { get; set; }
@@ -575,6 +576,12 @@ public partial class MasterFlyout : UserControl
             isError ? Color.FromRgb(252, 165, 165) : Color.FromRgb(213, 232, 250));
         UpdateStatusText.Visibility = Visibility.Visible;
         RefreshMenuLayout();
+    }
+
+    private void EngineConnect_Click(object sender, RoutedEventArgs e)
+    {
+        MasterPopup.IsOpen = false;
+        EngineConnectRequested?.Invoke();
     }
 
     private void Restart_Click(object sender, RoutedEventArgs e)

@@ -20,6 +20,7 @@ using NWOS.DesktopShell;
 using NWOS.DeviceChanger;
 using NWOS.DesktopShell.Ui.Button;
 using NWOS.DesktopShell.Ui.ViewModels;
+using NWOS.EngineConnect;
 
 namespace NWOS.DesktopShell.Ui
 {
@@ -209,6 +210,8 @@ namespace NWOS.DesktopShell.Ui
 
         private readonly CardinalClient _cardinal;
         private readonly DeviceProfile _deviceProfile;
+        private readonly EngineConnectService _engineConnectService;
+        private EngineConnectWindow? _engineConnectWindow;
         private readonly ObservableCollection<IconViewModel> _icons = new();
         private readonly ObservableCollection<BoxViewModel> _boxes = new();
         private readonly Dictionary<string, SmartBoxWindow> _boxWindows = new(StringComparer.Ordinal);
@@ -253,6 +256,8 @@ namespace NWOS.DesktopShell.Ui
             _keyboardHookCallback = KeyboardHookCallback;
             _cardinal = cardinal;
             _deviceProfile = DeviceProfileDetector.Detect(SystemParameters.PrimaryScreenWidth);
+            _engineConnectService = new EngineConnectService(
+                new EngineConnectSettingsStore(EngineConnectSettingsStore.ResolveDefaultDirectory()));
             Title = $"NWOS System Shell - {_deviceProfile.DisplayName}";
             ApplyDeviceProfile();
             AlyaAssistantButton.Configure(_cardinal);
@@ -273,12 +278,16 @@ namespace NWOS.DesktopShell.Ui
 
                 _taskbarPointerTimer.Start();
                 _pinnedShortcutsTimer.Start();
+                _ = _engineConnectService.InitializeAsync();
             };
             Closed += (_, _) =>
             {
                 SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
                 _taskbarPointerTimer.Stop();
                 _pinnedShortcutsTimer.Stop();
+                _engineConnectWindow?.Close();
+                _engineConnectWindow = null;
+                _ = _engineConnectService.DisposeAsync();
                 foreach (var boxWindow in _boxWindows.Values.ToList())
                 {
                     boxWindow.Close();
@@ -323,6 +332,7 @@ namespace NWOS.DesktopShell.Ui
                         : PermissionScope.FileSystemWrite);
             CenterMasterFlyout.WidgetMessageError = () => _cardinal.LastError;
             CenterMasterFlyout.WidgetsChanged += () => _ = LoadWidgetsAsync();
+            CenterMasterFlyout.EngineConnectRequested += ShowEngineConnectWindow;
             _appStateTimer.Tick += (_, _) => UpdateRunningAppsState();
             _appStateTimer.Start();
             UpdateRunningAppsState();
@@ -338,6 +348,19 @@ namespace NWOS.DesktopShell.Ui
             };
 
             Loaded += async (_, _) => await InitializeAsync();
+        }
+
+        private void ShowEngineConnectWindow()
+        {
+            if (_engineConnectWindow is { IsLoaded: true })
+            {
+                _engineConnectWindow.Activate();
+                return;
+            }
+
+            _engineConnectWindow = new EngineConnectWindow(_engineConnectService);
+            _engineConnectWindow.Closed += (_, _) => _engineConnectWindow = null;
+            _engineConnectWindow.Show();
         }
 
         private static Rect GetTaskbarWorkArea()

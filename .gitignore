@@ -1,9 +1,17 @@
+# Build outputs
+**/bin/
+**/obj/
+out/
+NWOS-Portability/python/build/
+**/__pycache__/
+*.py[cod]
 NWOS-Portability/android/.gradle/
 NWOS-Portability/android/build/
 NWOS-Portability/android/app/build/
-NWOS-Portability/python/build/
-NWOS-Portability/python/__pycache__/
-NWOS-Portability/python/nwos_portable/__pycache__/
-NWOS-Portability/python/tests/__pycache__/
-**/bin/
-**/obj/
+
+# IDE / OS metadata
+.idea/
+*.iml
+.vs/
+desktop.ini
+Thumbs.db

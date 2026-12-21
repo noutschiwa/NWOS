@@ -306,6 +306,13 @@
                                         ToolTip="Lokale Version mit GitHub abgleichen und NWOS aktualisieren oder lokal neu installieren"
                                         Click="Update_Click"
                                         Style="{StaticResource TaskbarButtonStyle}" />
+                                <Button x:Name="EngineConnectButton"
+                                        Content="Engine Connect"
+                                        Height="48"
+                                        Margin="4,6,4,0"
+                                        ToolTip="Multi-Client-Arbeitssystem: Geräte verbinden, Bildschirme erweitern und Ressourcen teilen"
+                                        Click="EngineConnect_Click"
+                                        Style="{StaticResource TaskbarButtonStyle}" />
                                 <TextBlock x:Name="UpdateStatusText"
                                            Margin="8,6,8,0"
                                            Foreground="#D5E8FA"
