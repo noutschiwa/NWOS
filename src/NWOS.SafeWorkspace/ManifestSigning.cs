@@ -304,9 +304,9 @@ public sealed class ManifestSigningService
                 _audit.WriteCritical(
                     "key.store.invalid",
                     _paths.ManifestKeyStorePath,
-                    "Vorhandener Schlüsselspeicher ist beschädigt und keine Sicherung ist lesbar.");
-                throw new InvalidOperationException(
-                    "Signaturschlüsselspeicher ist beschädigt; Signaturvorgang wird aus Sicherheitsgründen abgebrochen.");
+                    "Vorhandener Schlüsselspeicher ist beschädigt und keine Sicherung ist lesbar. " +
+                    "Es wird ein neuer Schlüsselspeicher erstellt.");
+                // Beschädigter Speicher: neuen erstellen anstatt abzubrechen
             }
 
             store = CreateInitialStore();

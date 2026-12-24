@@ -8,35 +8,7 @@
   <component name="ChangeListManager">
     <list default="true" id="0ad48334-0662-4b67-a012-7590a176a919" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/CGUI/Bilder-NWOS/Master button/Button Logo.jpeg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/CGUI/Bilder-NWOS/Master button/Flyout-Festung.jpeg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/CGUI/Bilder-NWOS/Master button/Master-Background.jpeg" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.AI/OpenAiChatClient.cs" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.AI/OpenAiChatClient.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/CardinalCodingAssistantModule.cs" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/CardinalCodingAssistantModule.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/NWOS.Cardinal.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/NWOS.Cardinal.csproj" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/install_full_desktop.py" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/install_full_desktop.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/NWOS-Portable-Desktop.exe" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portable-Desktop.exe" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/NWOS.sln" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS.sln" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Setup.exe" beforeDir="false" afterPath="$PROJECT_DIR$/Setup.exe" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/BootstrapCommands.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/BootstrapCommands.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/NWOS.Bootstrap.Windows.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/NWOS.Bootstrap.Windows.csproj" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS.ConfigSetup.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS.ConfigSetup.csproj" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NwosConfiguration.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NwosConfiguration.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.Core/CardinalClient.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Core/CardinalClient.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/Icons/IconHelper.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/Icons/IconHelper.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.DesktopShell.Ui.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.DesktopShell.Ui.csproj" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NwosUpdateService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NwosUpdateService.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.Ipc/IpcServer.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Ipc/IpcServer.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/NWOS.Settings/SettingsStore.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Settings/SettingsStore.cs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/version.txt" beforeDir="false" afterPath="$PROJECT_DIR$/version.txt" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.SafeWorkspace/ManifestSigning.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.SafeWorkspace/ManifestSigning.cs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -48,23 +20,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0000049987653945" />
-      <entry key="MS500" value="1.0940208039560493" />
-      <entry key="S2" value="2.294884207867116" />
-      <entry key="S5" value="4.560220844222572" />
-      <entry key="S10" value="7.2879728650270765" />
-      <entry key="S30" value="14.898642382533493" />
-      <entry key="S60" value="21.36384834780839" />
-      <entry key="M2" value="31.058476293135367" />
-      <entry key="M5" value="49.009203888057655" />
-      <entry key="M10" value="66.6599872072997" />
-      <entry key="M15" value="84.00262406246766" />
-      <entry key="M30" value="146.3509093312416" />
-      <entry key="H1" value="264.1853695727222" />
-      <entry key="H2" value="408.6789901766816" />
-      <entry key="H4" value="531.4845067265048" />
-      <entry key="D1" value="678.150964793617" />
-      <entry key="W1" value="708.7244907059884" />
+      <entry key="MS100" value="1.0000000000000318" />
+      <entry key="MS500" value="1.002189544698665" />
+      <entry key="S2" value="1.3292003028832147" />
+      <entry key="S5" value="1.9621548328930134" />
+      <entry key="S10" value="2.384840825099442" />
+      <entry key="S30" value="2.9185483124380083" />
+      <entry key="S60" value="5.162476901171467" />
+      <entry key="M2" value="13.5365798935608" />
+      <entry key="M5" value="36.05686966154654" />
+      <entry key="M10" value="59.06616576997167" />
+      <entry key="M15" value="78.57068451127408" />
+      <entry key="M30" value="142.46274163686914" />
+      <entry key="H1" value="261.3966943933845" />
+      <entry key="H2" value="408.3040461964753" />
+      <entry key="H4" value="534.0260909936954" />
+      <entry key="D1" value="684.9875674587621" />
+      <entry key="W1" value="716.5507258915067" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -86,23 +58,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9075237233459791" />
-      <entry key="MS500" value="1.07305939480179" />
-      <entry key="S2" value="2.2788679730470505" />
-      <entry key="S5" value="4.544741000548509" />
-      <entry key="S10" value="7.276490152765268" />
-      <entry key="S30" value="14.892882651702406" />
-      <entry key="S60" value="21.360361918109756" />
-      <entry key="M2" value="31.05632740206769" />
-      <entry key="M5" value="49.00804085370063" />
-      <entry key="M10" value="66.6592358170709" />
-      <entry key="M15" value="84.00201749275519" />
-      <entry key="M30" value="146.3504428015302" />
-      <entry key="H1" value="264.18499120779654" />
-      <entry key="H2" value="408.67871046733575" />
-      <entry key="H4" value="531.4843273994188" />
-      <entry key="D1" value="678.1509268766996" />
-      <entry key="W1" value="708.7244850472601" />
+      <entry key="MS100" value="0.9330329915368373" />
+      <entry key="MS500" value="0.9883951007239339" />
+      <entry key="S2" value="1.3247153362927602" />
+      <entry key="S5" value="1.9595698007229663" />
+      <entry key="S10" value="2.3832842746525245" />
+      <entry key="S30" value="2.917891277960485" />
+      <entry key="S60" value="5.161777915578156" />
+      <entry key="M2" value="13.535643287572295" />
+      <entry key="M5" value="36.05597113235022" />
+      <entry key="M10" value="59.06546769730858" />
+      <entry key="M15" value="78.57009162517629" />
+      <entry key="M30" value="142.46227043802378" />
+      <entry key="H1" value="261.3963099026749" />
+      <entry key="H2" value="408.30376134152954" />
+      <entry key="H4" value="534.025908045579" />
+      <entry key="D1" value="684.9875286930147" />
+      <entry key="W1" value="716.5507201035272" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
