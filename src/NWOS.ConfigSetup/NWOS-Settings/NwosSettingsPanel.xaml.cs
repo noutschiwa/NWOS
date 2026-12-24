@@ -2,11 +2,19 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using NWOS.ConfigSetup;
+using NWOS.Settings;
 
 namespace NWOS.DesktopShell.Ui;
 
@@ -124,14 +132,45 @@ public sealed record WidgetTypeSettingsItem(string WidgetTypeId, string DisplayN
 
 public sealed record WidgetSettingsItem(string InstanceId, string DisplayName);
 
+public sealed record ResourcePackFolder(string FolderPath, string DisplayName, string RelativePath);
+
+public sealed class ResourcePackFile : INotifyPropertyChanged
+{
+    private bool _isSelected;
+    public string FilePath { get; init; } = string.Empty;
+    public string FileName { get; init; } = string.Empty;
+    public string? Extension { get; init; }
+    public string RoleDisplayName { get; init; } = string.Empty;
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value)
+            {
+                return;
+            }
+            _isSelected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
 public partial class NwosSettingsPanel : UserControl
 {
     private readonly ConfigStore _configStore;
+    private readonly string _configDirectory;
     private readonly ObservableCollection<BoxAppearanceSettingsItem> _boxes = new();
     private readonly ObservableCollection<WidgetTypeSettingsItem> _widgetTypes = new();
     private readonly ObservableCollection<WidgetSettingsItem> _widgets = new();
+    private readonly ObservableCollection<ResourcePackFolder> _resourcePackFolders = new();
+    private readonly ObservableCollection<ResourcePackFile> _resourcePackFiles = new();
+    private bool _isLoadingResourcePack;
     private NwosConfiguration? _configuration;
     private bool _configurationLoaded;
+    private Color _accentColor = Color.FromRgb(0x6A, 0xAD, 0xE4);
+    private bool _accentWheelExpanded;
 
     public event Action<NwosConfiguration>? ConfigurationChanged;
     public event EventHandler? BackRequested;
@@ -150,11 +189,21 @@ public partial class NwosSettingsPanel : UserControl
             ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "NWOS");
+        _configDirectory = configDirectory;
         _configStore = new ConfigStore(configDirectory);
         SmartBoxSelector.ItemsSource = _boxes;
         WidgetTypeComboBox.ItemsSource = _widgetTypes;
         WidgetsItemsControl.ItemsSource = _widgets;
+        AccentColorWheel.SelectedColorChanged += AccentColorWheel_SelectedColorChanged;
+        AccentColorWheel.SelectedColor = _accentColor;
+        AccentWheelArrow.RenderTransform = new RotateTransform(0, 9, 4.5);
+        UpdateAccentColorPreview();
         ShowCategory("General");
+
+        // Lade KI-Einstellungen beim Initialisieren (fire-and-forget,
+        // damit die UI sofort korrekt belegt wird, unabhängig davon,
+        // ob der Nutzer das Settings-Fenster später per Popup öffnet)
+        _ = LoadKiSettingsAsync();
     }
 
     public async Task LoadConfigurationAsync(bool forceReload = false)
@@ -175,8 +224,14 @@ public partial class NwosSettingsPanel : UserControl
             MarcCheckBox.IsChecked = _configuration.EnableMarc;
             AlyaCheckBox.IsChecked = _configuration.EnableAlya;
             SystemCenterCheckBox.IsChecked = _configuration.EnableSystemCenter;
-            AccentComboBox.SelectedValue = _configuration.MasterFlyoutAccent;
+            MaxBackupCountTextBox.Text = Math.Clamp(_configuration.MaxBackupCount, 1, 50).ToString();
+            var accentRgb = NwosAccentColors.ParseRgb(_configuration.MasterFlyoutAccent);
+            _accentColor = Color.FromRgb(accentRgb.Red, accentRgb.Green, accentRgb.Blue);
+            AccentColorWheel.SelectedColor = _accentColor;
+            UpdateAccentColorPreview();
             FlyoutBackgroundCheckBox.IsChecked = _configuration.ShowMasterFlyoutBackground;
+            await LoadKiSettingsAsync();
+            await MigrateResourcePackPathsAsync();
             _configurationLoaded = true;
             ConfigurationChanged?.Invoke(_configuration);
             await LoadSmartBoxesAsync();
@@ -197,7 +252,7 @@ public partial class NwosSettingsPanel : UserControl
 
     private void DesignCategory_Click(object sender, RoutedEventArgs e) => ShowCategory("Design");
 
-    private void ShowCategory(string category)
+    private async void ShowCategory(string category)
     {
         var isGeneral = category == "General";
         GeneralSettingsPage.Visibility = isGeneral ? Visibility.Visible : Visibility.Collapsed;
@@ -209,9 +264,108 @@ public partial class NwosSettingsPanel : UserControl
             ? null
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(43, 74, 105));
         SaveStatusText.Text = string.Empty;
+
+        if (!isGeneral)
+        {
+            await LoadResourcePackAsync();
+        }
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
+
+    private void AccentColorWheel_SelectedColorChanged(object? sender, EventArgs e)
+    {
+        _accentColor = AccentColorWheel.SelectedColor;
+        UpdateAccentColorPreview();
+    }
+
+    private void UpdateAccentColorPreview()
+    {
+        AccentColorPreview.Background = new SolidColorBrush(_accentColor);
+        AccentColorHexText.Text = NwosAccentColors.ToHex(_accentColor.R, _accentColor.G, _accentColor.B);
+    }
+
+    private void AccentWheelToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _accentWheelExpanded = !_accentWheelExpanded;
+
+        if (AccentWheelArrow.RenderTransform is not RotateTransform arrowRotation)
+        {
+            arrowRotation = new RotateTransform(0, 9, 4.5);
+            AccentWheelArrow.RenderTransform = arrowRotation;
+        }
+
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        arrowRotation.BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(_accentWheelExpanded ? 180 : 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = easing,
+            });
+
+        if (_accentWheelExpanded)
+        {
+            AccentWheelContainer.Visibility = Visibility.Visible;
+            var scale = new ScaleTransform(1, 0);
+            AccentWheelContainer.LayoutTransform = scale;
+            scale.BeginAnimation(
+                ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220))
+                {
+                    EasingFunction = easing,
+                });
+            AccentWheelContainer.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+        }
+        else
+        {
+            var scale = AccentWheelContainer.LayoutTransform as ScaleTransform ?? new ScaleTransform(1, 1);
+            AccentWheelContainer.LayoutTransform = scale;
+            var collapseAnimation = new DoubleAnimation(scale.ScaleY, 0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            };
+            collapseAnimation.Completed += (_, _) =>
+            {
+                if (!_accentWheelExpanded)
+                {
+                    AccentWheelContainer.Visibility = Visibility.Collapsed;
+                    AccentWheelContainer.LayoutTransform = Transform.Identity;
+                }
+            };
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, collapseAnimation);
+            AccentWheelContainer.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(AccentWheelContainer.Opacity, 0, TimeSpan.FromMilliseconds(180)));
+        }
+    }
+
+    private static string FormatFileCount(int count) =>
+        count == 1 ? "1 Datei" : $"{count} Dateien";
+
+    private static string FormatWidgetCount(int count) =>
+        count == 1 ? "1 Widget" : $"{count} Widgets";
+
+    private void SetResourcePackStatus(string text, bool isError = false, bool isSuccess = false)
+    {
+        ResourcePackStatusText.Text = text;
+        ResourcePackStatusText.Foreground = new SolidColorBrush(isError
+            ? Color.FromRgb(0xFC, 0xA5, 0xA5)
+            : isSuccess
+                ? Color.FromRgb(0x86, 0xEF, 0xAC)
+                : Color.FromRgb(0x9C, 0xA3, 0xAF));
+    }
+
+    private void SetWidgetsStatus(string text, bool isError = false, bool isSuccess = false)
+    {
+        WidgetsStatusText.Text = text;
+        WidgetsStatusText.Foreground = new SolidColorBrush(isError
+            ? Color.FromRgb(0xFC, 0xA5, 0xA5)
+            : isSuccess
+                ? Color.FromRgb(0x86, 0xEF, 0xAC)
+                : Color.FromRgb(0x9C, 0xA3, 0xAF));
+    }
 
     private async Task LoadSmartBoxesAsync()
     {
@@ -285,6 +439,631 @@ public partial class NwosSettingsPanel : UserControl
         BoxPasswordInput.Clear();
     }
 
+    private void ResourcePackFolderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingResourcePack)
+        {
+            return;
+        }
+
+        if (ResourcePackFolderComboBox.SelectedItem is ResourcePackFolder selectedFolder)
+        {
+            _ = LoadFilesForSelectedFolderAsync(selectedFolder);
+        }
+    }
+
+    private static readonly HashSet<string> SupportedResourcePackExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { "png", "jpg", "jpeg", "gif", "webp", "mp4" };
+
+    private enum ResourcePackRole
+    {
+        DesktopWallpaper,
+        MasterFlyoutBackground,
+        MasterButtonLogo,
+        MasterFlyoutLogo,
+    }
+
+    private static ResourcePackRole ResolveResourcePackRole(string relativeFolderPath, string? fileName)
+    {
+        var normalized = (relativeFolderPath ?? string.Empty).Replace('/', '\\');
+        var segments = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        var isMasterContext = segments.Any(segment =>
+            segment.Contains("Master", StringComparison.OrdinalIgnoreCase));
+
+        if (!isMasterContext)
+        {
+            return ResourcePackRole.DesktopWallpaper;
+        }
+
+        // Neue Struktur: Unterordner bestimmen eindeutig, welche Ressource gemeint ist.
+        var lastSegment = segments.Length > 0 ? segments[^1] : string.Empty;
+        if (lastSegment.Contains("flyout", StringComparison.OrdinalIgnoreCase)
+            || lastSegment.Contains("festung", StringComparison.OrdinalIgnoreCase))
+        {
+            return ResourcePackRole.MasterFlyoutLogo;
+        }
+
+        if (lastSegment.Contains("hintergrund", StringComparison.OrdinalIgnoreCase)
+            || lastSegment.Contains("background", StringComparison.OrdinalIgnoreCase))
+        {
+            return ResourcePackRole.MasterFlyoutBackground;
+        }
+
+        if (lastSegment.Contains("logo", StringComparison.OrdinalIgnoreCase))
+        {
+            return ResourcePackRole.MasterButtonLogo;
+        }
+
+        // Fallback für die alte flache Struktur ("Master button" mit Dateien direkt darin).
+        var name = fileName ?? string.Empty;
+        if (name.Contains("Background", StringComparison.OrdinalIgnoreCase))
+        {
+            return ResourcePackRole.MasterFlyoutBackground;
+        }
+
+        if (name.Contains("Flyout", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Festung", StringComparison.OrdinalIgnoreCase))
+        {
+            return ResourcePackRole.MasterFlyoutLogo;
+        }
+
+        if (name.Contains("Button", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Logo", StringComparison.OrdinalIgnoreCase))
+        {
+            return ResourcePackRole.MasterButtonLogo;
+        }
+
+        return ResourcePackRole.MasterFlyoutBackground;
+    }
+
+    private static string GetResourcePackRoleDisplayName(ResourcePackRole role) => role switch
+    {
+        ResourcePackRole.DesktopWallpaper => "Desktop-Hintergrund",
+        ResourcePackRole.MasterFlyoutBackground => "Master-Flyout-Hintergrund",
+        ResourcePackRole.MasterButtonLogo => "Master-Button-Logo",
+        ResourcePackRole.MasterFlyoutLogo => "Flyout-Logo",
+        _ => "Ressource",
+    };
+
+    private string? GetConfiguredPathForRole(ResourcePackRole role) => role switch
+    {
+        ResourcePackRole.DesktopWallpaper => _configuration?.DesktopBackgroundImagePath,
+        ResourcePackRole.MasterFlyoutBackground => _configuration?.MasterFlyoutBackgroundImagePath,
+        ResourcePackRole.MasterButtonLogo => _configuration?.MasterButtonLogoImagePath,
+        ResourcePackRole.MasterFlyoutLogo => _configuration?.MasterFlyoutLogoImagePath,
+        _ => null,
+    };
+
+    private void SetConfiguredPathForRole(ResourcePackRole role, string? path)
+    {
+        if (_configuration is null)
+        {
+            return;
+        }
+
+        switch (role)
+        {
+            case ResourcePackRole.DesktopWallpaper:
+                _configuration.DesktopBackgroundImagePath = path;
+                break;
+            case ResourcePackRole.MasterFlyoutBackground:
+                _configuration.MasterFlyoutBackgroundImagePath = path;
+                break;
+            case ResourcePackRole.MasterButtonLogo:
+                _configuration.MasterButtonLogoImagePath = path;
+                break;
+            case ResourcePackRole.MasterFlyoutLogo:
+                _configuration.MasterFlyoutLogoImagePath = path;
+                break;
+        }
+    }
+
+    private void KiCheckBox_Checked(object sender, RoutedEventArgs e)
+    {
+        KiSettingsPanel.Visibility = KiCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task LoadKiSettingsAsync()
+    {
+        try
+        {
+            var store = new SettingsStore(_configDirectory);
+            await store.LoadAsync(CancellationToken.None);
+
+            var hasKi = store.GetSection("KI").Count > 0;
+
+            // Standard: KI-Systeme ist aktiv (Defaultwerte 80/70/4096 werden
+            // verwendet, wenn der Abschnitt "KI" in settings.json fehlt)
+            KiCheckBox.IsChecked = true;
+            KiSettingsPanel.Visibility = Visibility.Visible;
+
+            if (hasKi)
+            {
+                var section = store.GetSection("KI");
+                KiGpuTextBox.Text = section.TryGetValue("GpuUsagePercent", out var gpu) && int.TryParse(gpu, out var g)
+                    ? g.ToString()
+                    : "80";
+                KiCpuTextBox.Text = section.TryGetValue("CpuUsagePercent", out var cpu) && int.TryParse(cpu, out var c)
+                    ? c.ToString()
+                    : "70";
+                KiMemoryTextBox.Text = section.TryGetValue("MemoryLimitMb", out var mem) && int.TryParse(mem, out var m)
+                    ? m.ToString()
+                    : "4096";
+            }
+            else
+            {
+                KiGpuTextBox.Text = "80";
+                KiCpuTextBox.Text = "70";
+                KiMemoryTextBox.Text = "4096";
+            }
+        }
+        catch
+        {
+            // Fallback auf Standardwerte
+            KiCheckBox.IsChecked = true;
+            KiSettingsPanel.Visibility = Visibility.Visible;
+            KiGpuTextBox.Text = "80";
+            KiCpuTextBox.Text = "70";
+            KiMemoryTextBox.Text = "4096";
+        }
+    }
+
+    private async Task SaveKiSettingsAsync()
+    {
+        try
+        {
+            var store = new SettingsStore(_configDirectory);
+            await store.LoadAsync(CancellationToken.None);
+
+            if (KiCheckBox.IsChecked != true)
+            {
+                // KI-Systeme ist deaktiviert: Entferne den Abschnitt vollständig
+                if (store.GetSection("KI").Count > 0)
+                {
+                    store.RemoveSection("KI");
+                    await store.SaveAsync(CancellationToken.None);
+                }
+                return;
+            }
+
+            // Werte aus den TextBoxen einlesen und validieren
+            var gpu = int.TryParse(KiGpuTextBox.Text.Trim(), out var gpuValue) ? gpuValue : 80;
+            var cpu = int.TryParse(KiCpuTextBox.Text.Trim(), out var cpuValue) ? cpuValue : 70;
+            var memory = int.TryParse(KiMemoryTextBox.Text.Trim(), out var memoryValue) ? memoryValue : 4096;
+
+            // Validierung: GPU/CPU zwischen 0 und 100, Memory >= 0
+            gpu = Math.Clamp(gpu, 0, 100);
+            cpu = Math.Clamp(cpu, 0, 100);
+            memory = Math.Max(0, memory);
+
+            store.SetValue("KI", "GpuUsagePercent", gpu.ToString());
+            store.SetValue("KI", "CpuUsagePercent", cpu.ToString());
+            store.SetValue("KI", "MemoryLimitMb", memory.ToString());
+
+            await store.SaveAsync(CancellationToken.None);
+        }
+        catch
+        {
+            // Fehler ignorieren - die Werte werden beim nächsten Laden gelesen
+        }
+    }
+
+    private async Task MigrateResourcePackPathsAsync()
+    {
+        if (_configuration is null)
+        {
+            return;
+        }
+
+        var baseDir = ResolveResourcePackDirectory();
+        if (baseDir is null)
+        {
+            return;
+        }
+
+        var changed = false;
+
+        string? Migrate(string? configuredPath)
+        {
+            if (string.IsNullOrWhiteSpace(configuredPath) || File.Exists(configuredPath))
+            {
+                return configuredPath;
+            }
+
+            var fileName = Path.GetFileName(configuredPath);
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                return configuredPath;
+            }
+
+            try
+            {
+                var match = Directory.EnumerateFiles(baseDir, fileName, SearchOption.AllDirectories)
+                    .FirstOrDefault();
+                if (match is not null)
+                {
+                    changed = true;
+                    return match;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            return configuredPath;
+        }
+
+        _configuration.DesktopBackgroundImagePath = Migrate(_configuration.DesktopBackgroundImagePath);
+        _configuration.MasterFlyoutBackgroundImagePath = Migrate(_configuration.MasterFlyoutBackgroundImagePath);
+        _configuration.MasterButtonLogoImagePath = Migrate(_configuration.MasterButtonLogoImagePath);
+        _configuration.MasterFlyoutLogoImagePath = Migrate(_configuration.MasterFlyoutLogoImagePath);
+
+        if (changed)
+        {
+            try
+            {
+                await _configStore.SaveAsync(_configuration, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Migration ist optional; die Einstellungen bleiben trotzdem nutzbar.
+            }
+        }
+    }
+
+    private const uint SpiSetDesktopWallpaper = 0x0014;
+    private const uint SpifUpdateIniFile = 0x0001;
+    private const uint SpifSendWinIniChange = 0x0002;
+
+    /// <summary>
+    /// Windows akzeptiert WebP nicht zuverlässig als direkten Desktop-Hintergrund.
+    /// Daher wird WebP über den Windows-WIC-Decoder nach PNG konvertiert und dieses gesetzt.
+    /// Der konfigurierte Pfad bleibt die Originaldatei, damit Änderungen beim Aktualisieren erkannt werden.
+    /// </summary>
+    private static string? TryPrepareDesktopWallpaperPath(string sourcePath, out string? error)
+    {
+        error = null;
+        if (!string.Equals(Path.GetExtension(sourcePath), ".webp", StringComparison.OrdinalIgnoreCase))
+        {
+            return sourcePath;
+        }
+
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.UriSource = new Uri(sourcePath, UriKind.Absolute);
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.EndInit();
+            bitmap.Freeze();
+
+            var directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "NWOS",
+                "Wallpapers");
+            Directory.CreateDirectory(directory);
+
+            var pathHash = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(sourcePath.ToLowerInvariant())))[..12];
+            var baseName = Path.GetFileNameWithoutExtension(sourcePath);
+            foreach (var invalid in Path.GetInvalidFileNameChars())
+            {
+                baseName = baseName.Replace(invalid, '_');
+            }
+
+            var targetPath = Path.Combine(directory, $"{baseName}_{pathHash}.png");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(targetPath))
+            {
+                encoder.Save(stream);
+            }
+
+            return targetPath;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return null;
+        }
+    }
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(
+        uint uiAction,
+        uint uiParam,
+        string pvParam,
+        uint fWinIni);
+
+    private static string? ResolveResourcePackDirectory()
+    {
+        // Prefer the live resource pack from the source checkout referenced by update-source.txt,
+        // so manual file changes are picked up by "Aktualisieren" without reinstalling.
+        try
+        {
+            var updateSourceFile = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "NWOS",
+                "update-source.txt");
+            if (File.Exists(updateSourceFile))
+            {
+                var sourceExecutable = File.ReadAllText(updateSourceFile).Trim().Trim('"');
+                var sourceDirectory = Path.GetDirectoryName(sourceExecutable);
+                if (!string.IsNullOrWhiteSpace(sourceDirectory))
+                {
+                    var sourcePack = Path.Combine(sourceDirectory, "CGUI", "Bilder-NWOS");
+                    if (Directory.Exists(sourcePack))
+                    {
+                        return sourcePack;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+        }
+
+        var baseDirectory = AppContext.BaseDirectory;
+        var candidates = new List<string>
+        {
+            Path.Combine(baseDirectory, "CGUI", "Bilder-NWOS"),
+            Path.Combine(baseDirectory, "Bilder-NWOS"),
+        };
+
+        var current = new DirectoryInfo(Path.GetFullPath(baseDirectory));
+        for (var depth = 0; depth < 8 && current is not null; depth++, current = current.Parent)
+        {
+            candidates.Add(Path.Combine(current.FullName, "CGUI", "Bilder-NWOS"));
+        }
+
+        return candidates.FirstOrDefault(Directory.Exists);
+    }
+
+    private Task LoadResourcePackAsync()
+    {
+        var previousFolderPath = (ResourcePackFolderComboBox.SelectedItem as ResourcePackFolder)?.FolderPath;
+
+        _isLoadingResourcePack = true;
+        try
+        {
+            _resourcePackFolders.Clear();
+            _resourcePackFiles.Clear();
+            SetResourcePackStatus(string.Empty);
+            ResourcePackFileList.ItemsSource = null;
+            ResourcePackFolderComboBox.ItemsSource = null;
+
+            var baseDir = ResolveResourcePackDirectory();
+            if (baseDir is null)
+            {
+                SetResourcePackStatus(
+                    $"Ressourcen-Pack-Verzeichnis nicht gefunden: {Path.Combine(AppContext.BaseDirectory, "CGUI", "Bilder-NWOS")}",
+                    isError: true);
+                return Task.CompletedTask;
+            }
+
+            var folders = Directory.EnumerateDirectories(baseDir, "*", SearchOption.AllDirectories)
+                .Where(directory =>
+                {
+                    try
+                    {
+                        return Directory.EnumerateFiles(directory)
+                            .Any(file => SupportedResourcePackExtensions.Contains(Path.GetExtension(file).TrimStart('.')));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        return false;
+                    }
+                })
+                .OrderBy(directory => Path.GetRelativePath(baseDir, directory), StringComparer.OrdinalIgnoreCase)
+                .Select(directory =>
+                {
+                    var relativePath = Path.GetRelativePath(baseDir, directory);
+                    var displayName = string.Join(" / ",
+                        relativePath.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+                            StringSplitOptions.RemoveEmptyEntries));
+                    return new ResourcePackFolder(
+                        FolderPath: directory,
+                        DisplayName: displayName,
+                        RelativePath: relativePath);
+                })
+                .ToList();
+
+            foreach (var folder in folders)
+            {
+                _resourcePackFolders.Add(folder);
+            }
+
+            ResourcePackFolderComboBox.ItemsSource = _resourcePackFolders;
+
+            ResourcePackFolder? selectedFolder = null;
+            if (!string.IsNullOrWhiteSpace(previousFolderPath))
+            {
+                selectedFolder = _resourcePackFolders.FirstOrDefault(folder =>
+                    string.Equals(folder.FolderPath, previousFolderPath, StringComparison.OrdinalIgnoreCase));
+            }
+            selectedFolder ??= _resourcePackFolders.FirstOrDefault();
+
+            if (selectedFolder is not null)
+            {
+                ResourcePackFolderComboBox.SelectedItem = selectedFolder;
+            }
+            else
+            {
+                SetResourcePackStatus("Keine Ordner im Ressourcen-Pack gefunden.", isError: true);
+            }
+        }
+        finally
+        {
+            _isLoadingResourcePack = false;
+        }
+
+        var activeFolder = ResourcePackFolderComboBox.SelectedItem as ResourcePackFolder;
+        return activeFolder is null
+            ? Task.CompletedTask
+            : LoadFilesForSelectedFolderAsync(activeFolder);
+    }
+
+    private Task LoadFilesForSelectedFolderAsync(ResourcePackFolder selectedFolder)
+    {
+        _resourcePackFiles.Clear();
+        SetResourcePackStatus($"Lade Dateien aus „{selectedFolder.DisplayName}“ …");
+
+        try
+        {
+            var files = Directory.GetFiles(selectedFolder.FolderPath)
+                .Where(f => SupportedResourcePackExtensions.Contains(Path.GetExtension(f).TrimStart('.')))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .Select(f =>
+                {
+                    var fileName = Path.GetFileName(f);
+                    var role = ResolveResourcePackRole(selectedFolder.RelativePath, fileName);
+                    var selectedPath = GetConfiguredPathForRole(role);
+                    return new ResourcePackFile
+                    {
+                        FilePath = f,
+                        FileName = fileName,
+                        Extension = Path.GetExtension(f).TrimStart('.'),
+                        RoleDisplayName = GetResourcePackRoleDisplayName(role),
+                        IsSelected = !string.IsNullOrWhiteSpace(selectedPath)
+                            && string.Equals(Path.GetFullPath(f), Path.GetFullPath(selectedPath), StringComparison.OrdinalIgnoreCase),
+                    };
+                })
+                .ToList();
+
+            foreach (var file in files)
+            {
+                _resourcePackFiles.Add(file);
+            }
+
+            var fileCount = FormatFileCount(_resourcePackFiles.Count);
+            if (_resourcePackFiles.Count == 0)
+            {
+                SetResourcePackStatus($"Keine unterstützten Dateien in „{selectedFolder.DisplayName}“ gefunden.");
+            }
+            else
+            {
+                SetResourcePackStatus(
+                    $"{fileCount} in „{selectedFolder.DisplayName}“ verfügbar.",
+                    isSuccess: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            SetResourcePackStatus($"Fehler beim Laden der Dateien: {ex.Message}", isError: true);
+        }
+
+        ResourcePackFileList.ItemsSource = _resourcePackFiles;
+        return Task.CompletedTask;
+    }
+
+    private async void ResourcePackFileToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton { DataContext: ResourcePackFile file } toggle)
+        {
+            return;
+        }
+
+        var folder = ResourcePackFolderComboBox.SelectedItem as ResourcePackFolder;
+        if (folder is null)
+        {
+            return;
+        }
+
+        if (_configuration is null)
+        {
+            await LoadConfigurationAsync();
+            if (_configuration is null)
+            {
+                return;
+            }
+        }
+
+        var role = ResolveResourcePackRole(folder.RelativePath, file.FileName);
+        var roleDisplayName = GetResourcePackRoleDisplayName(role);
+
+        if (toggle.IsChecked == true)
+        {
+            foreach (var other in _resourcePackFiles.Where(f =>
+                         !ReferenceEquals(f, file)
+                         && ResolveResourcePackRole(folder.RelativePath, f.FileName) == role))
+            {
+                other.IsSelected = false;
+            }
+            file.IsSelected = true;
+
+            var extension = (file.Extension ?? string.Empty).ToLowerInvariant();
+
+            if (role == ResourcePackRole.DesktopWallpaper)
+            {
+                if (extension is "gif" or "mp4")
+                {
+                    SetResourcePackStatus(
+                        $"„{extension.ToUpperInvariant()}“ wird von Windows nicht als Desktop-Hintergrund unterstützt.",
+                        isError: true);
+                    file.IsSelected = false;
+                    toggle.IsChecked = false;
+                    return;
+                }
+
+                var wallpaperPath = TryPrepareDesktopWallpaperPath(file.FilePath, out var wallpaperError);
+                if (wallpaperPath is null)
+                {
+                    SetResourcePackStatus(
+                        $"„{file.FileName}“ konnte nicht als Desktop-Hintergrund vorbereitet werden: {wallpaperError}",
+                        isError: true);
+                    file.IsSelected = false;
+                    toggle.IsChecked = false;
+                    return;
+                }
+
+                if (!SystemParametersInfo(
+                        SpiSetDesktopWallpaper,
+                        0,
+                        wallpaperPath,
+                        SpifUpdateIniFile | SpifSendWinIniChange))
+                {
+                    SetResourcePackStatus(
+                        $"„{file.FileName}“ konnte nicht als Desktop-Hintergrund gesetzt werden.",
+                        isError: true);
+                    file.IsSelected = false;
+                    toggle.IsChecked = false;
+                    return;
+                }
+            }
+            else if (extension == "mp4")
+            {
+                SetResourcePackStatus(
+                    $"MP4 kann nicht als {roleDisplayName} verwendet werden.",
+                    isError: true);
+                file.IsSelected = false;
+                toggle.IsChecked = false;
+                return;
+            }
+
+            SetConfiguredPathForRole(role, file.FilePath);
+            SetResourcePackStatus(
+                $"„{file.FileName}“ wird als {roleDisplayName} eingesetzt.",
+                isSuccess: true);
+        }
+        else
+        {
+            file.IsSelected = false;
+            SetConfiguredPathForRole(role, null);
+            SetResourcePackStatus($"Auswahl für {roleDisplayName} aufgehoben.");
+        }
+
+        try
+        {
+            await _configStore.SaveAsync(_configuration, CancellationToken.None);
+            ConfigurationChanged?.Invoke(_configuration);
+        }
+        catch (Exception error)
+        {
+            SetResourcePackStatus($"Auswahl konnte nicht gespeichert werden: {error.Message}", isError: true);
+        }
+    }
+
     private void BoxColorPreset_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string color } && BoxSettingsEditor.DataContext is BoxAppearanceSettingsItem box)
@@ -293,21 +1072,78 @@ public partial class NwosSettingsPanel : UserControl
         }
     }
 
+    private async void RefreshResourcePackButton_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshResourcePackButton.IsEnabled = false;
+        try
+        {
+            await MigrateResourcePackPathsAsync();
+            await LoadResourcePackAsync();
+            ReapplyActiveResourcePackSelection();
+            var status = ResourcePackStatusText.Text.Trim();
+            SetResourcePackStatus(
+                string.IsNullOrWhiteSpace(status)
+                    ? "Ressourcen-Pack aktualisiert."
+                    : $"{status} · Aktualisiert.",
+                isSuccess: true);
+        }
+        finally
+        {
+            RefreshResourcePackButton.IsEnabled = true;
+        }
+    }
+
+    private void ReapplyActiveResourcePackSelection()
+    {
+        if (_configuration is null)
+        {
+            return;
+        }
+
+        var desktopPath = _configuration.DesktopBackgroundImagePath;
+        if (!string.IsNullOrWhiteSpace(desktopPath) && File.Exists(desktopPath))
+        {
+            var wallpaperPath = TryPrepareDesktopWallpaperPath(desktopPath, out _);
+            if (wallpaperPath is not null)
+            {
+                SystemParametersInfo(
+                    SpiSetDesktopWallpaper,
+                    0,
+                    wallpaperPath,
+                    SpifUpdateIniFile | SpifSendWinIniChange);
+            }
+        }
+
+        var hasActiveMasterImage = new[]
+        {
+            _configuration.MasterFlyoutBackgroundImagePath,
+            _configuration.MasterButtonLogoImagePath,
+            _configuration.MasterFlyoutLogoImagePath,
+        }.Any(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path));
+
+        if (hasActiveMasterImage)
+        {
+            ConfigurationChanged?.Invoke(_configuration);
+        }
+    }
+
     private async Task LoadWidgetsAsync()
     {
         _widgetTypes.Clear();
         _widgets.Clear();
-        WidgetsStatusText.Text = string.Empty;
+        SetWidgetsStatus(string.Empty);
         if (WidgetMessageRequested is null)
         {
-            WidgetsStatusText.Text = "Cardinal ist nicht verfügbar; Widgets können nicht geladen werden.";
+            SetWidgetsStatus("Cardinal ist nicht verfügbar; Widgets können nicht geladen werden.", isError: true);
             return;
         }
 
         using var types = await WidgetMessageRequested("widget.listTypes", new { });
         if (types is null)
         {
-            WidgetsStatusText.Text = $"Widget-Typen konnten nicht geladen werden. {WidgetMessageError?.Invoke()}".Trim();
+            SetWidgetsStatus(
+                $"Widget-Typen konnten nicht geladen werden. {WidgetMessageError?.Invoke()}".Trim(),
+                isError: true);
             return;
         }
 
@@ -322,7 +1158,9 @@ public partial class NwosSettingsPanel : UserControl
         using var instances = await WidgetMessageRequested("widget.list", new { });
         if (instances is null)
         {
-            WidgetsStatusText.Text = $"Widget-Instanzen konnten nicht geladen werden. {WidgetMessageError?.Invoke()}".Trim();
+            SetWidgetsStatus(
+                $"Widget-Instanzen konnten nicht geladen werden. {WidgetMessageError?.Invoke()}".Trim(),
+                isError: true);
             return;
         }
 
@@ -338,11 +1176,17 @@ public partial class NwosSettingsPanel : UserControl
 
         if (_widgetTypes.Count == 0)
         {
-            WidgetsStatusText.Text = "Es sind derzeit keine Widget-Typen verfügbar.";
+            SetWidgetsStatus("Es sind derzeit keine Widget-Typen verfügbar.");
         }
         else if (_widgets.Count == 0)
         {
-            WidgetsStatusText.Text = "Noch keine Widgets hinzugefügt.";
+            SetWidgetsStatus("Noch keine Widgets hinzugefügt.");
+        }
+        else
+        {
+            SetWidgetsStatus(
+                $"{FormatWidgetCount(_widgets.Count)} aktiv · {FormatWidgetCount(_widgetTypes.Count)} Typen verfügbar.",
+                isSuccess: true);
         }
     }
 
@@ -350,12 +1194,12 @@ public partial class NwosSettingsPanel : UserControl
     {
         if (WidgetTypeComboBox.SelectedValue is not string widgetTypeId)
         {
-            WidgetsStatusText.Text = "Wähle zuerst einen verfügbaren Widget-Typ aus.";
+            SetWidgetsStatus("Wähle zuerst einen verfügbaren Widget-Typ aus.", isError: true);
             return;
         }
         if (WidgetMessageRequested is null)
         {
-            WidgetsStatusText.Text = "Cardinal ist nicht verfügbar; das Widget wurde nicht hinzugefügt.";
+            SetWidgetsStatus("Cardinal ist nicht verfügbar; das Widget wurde nicht hinzugefügt.", isError: true);
             return;
         }
 
@@ -365,16 +1209,19 @@ public partial class NwosSettingsPanel : UserControl
             using var response = await WidgetMessageRequested("widget.create", new { widgetTypeId });
             if (response is null)
             {
-                WidgetsStatusText.Text = $"Widget konnte nicht hinzugefügt werden. {WidgetMessageError?.Invoke()}".Trim();
+                SetWidgetsStatus(
+                    $"Widget konnte nicht hinzugefügt werden. {WidgetMessageError?.Invoke()}".Trim(),
+                    isError: true);
                 return;
             }
 
             await LoadWidgetsAsync();
+            SetWidgetsStatus("Widget hinzugefügt.", isSuccess: true);
             WidgetsChanged?.Invoke();
         }
         catch (Exception error)
         {
-            WidgetsStatusText.Text = $"Widget konnte nicht hinzugefügt werden: {error.Message}";
+            SetWidgetsStatus($"Widget konnte nicht hinzugefügt werden: {error.Message}", isError: true);
         }
         finally
         {
@@ -390,7 +1237,7 @@ public partial class NwosSettingsPanel : UserControl
         }
         if (WidgetMessageRequested is null)
         {
-            WidgetsStatusText.Text = "Cardinal ist nicht verfügbar; das Widget wurde nicht entfernt.";
+            SetWidgetsStatus("Cardinal ist nicht verfügbar; das Widget wurde nicht entfernt.", isError: true);
             return;
         }
 
@@ -399,16 +1246,19 @@ public partial class NwosSettingsPanel : UserControl
             using var response = await WidgetMessageRequested("widget.remove", new { instanceId = widget.InstanceId });
             if (response is null)
             {
-                WidgetsStatusText.Text = $"Widget konnte nicht entfernt werden. {WidgetMessageError?.Invoke()}".Trim();
+                SetWidgetsStatus(
+                    $"Widget konnte nicht entfernt werden. {WidgetMessageError?.Invoke()}".Trim(),
+                    isError: true);
                 return;
             }
 
             await LoadWidgetsAsync();
+            SetWidgetsStatus("Widget entfernt.", isSuccess: true);
             WidgetsChanged?.Invoke();
         }
         catch (Exception error)
         {
-            WidgetsStatusText.Text = $"Widget konnte nicht entfernt werden: {error.Message}";
+            SetWidgetsStatus($"Widget konnte nicht entfernt werden: {error.Message}", isError: true);
         }
     }
 
@@ -655,9 +1505,15 @@ public partial class NwosSettingsPanel : UserControl
             _configuration.EnableMarc = MarcCheckBox.IsChecked == true;
             _configuration.EnableAlya = AlyaCheckBox.IsChecked == true;
             _configuration.EnableSystemCenter = SystemCenterCheckBox.IsChecked == true;
-            _configuration.MasterFlyoutAccent = AccentComboBox.SelectedValue as string ?? "Blue";
+            _configuration.MaxBackupCount = int.TryParse(MaxBackupCountTextBox.Text.Trim(), out var maxBackups)
+                ? Math.Clamp(maxBackups, 1, 50)
+                : 5;
+            MaxBackupCountTextBox.Text = _configuration.MaxBackupCount.ToString();
+            _configuration.MasterFlyoutAccent =
+                NwosAccentColors.ToHex(_accentColor.R, _accentColor.G, _accentColor.B);
             _configuration.ShowMasterFlyoutBackground = FlyoutBackgroundCheckBox.IsChecked == true;
             await _configStore.SaveAsync(_configuration, CancellationToken.None);
+            await SaveKiSettingsAsync();
             ConfigurationChanged?.Invoke(_configuration);
             SaveStatusText.Text = "Einstellungen gespeichert.";
         }

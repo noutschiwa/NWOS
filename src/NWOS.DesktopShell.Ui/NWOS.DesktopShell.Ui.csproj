@@ -20,12 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="..\..\CGUI\Bilder-NWOS\Master button\Button Logo.jpeg"
-              Link="Assets\MasterButton\Button Logo.jpeg" />
-    <Resource Include="..\..\CGUI\Bilder-NWOS\Master button\Flyout-Festung.jpeg"
-              Link="Assets\MasterButton\Flyout-Festung.jpeg" />
-    <Resource Include="..\..\CGUI\Bilder-NWOS\Master button\Master-Background.jpeg"
-              Link="Assets\MasterButton\Master-Background.jpeg" />
+    <Resource Include="..\..\CGUI\Bilder-NWOS\Master Button\Logo\Logo.webp"
+              Link="Assets\MasterButton\Logo.webp" />
+    <Resource Include="..\..\CGUI\Bilder-NWOS\Master Button\flyout Logo\Flyout Festung.webp"
+              Link="Assets\MasterButton\Flyout Festung.webp" />
+    <Resource Include="..\..\CGUI\Bilder-NWOS\Master Button\Hintergrund\Hintergrund.webp"
+              Link="Assets\MasterButton\Hintergrund.webp" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,6 +35,7 @@
     <ProjectReference Include="..\NWOS.DesktopShell\NWOS.DesktopShell.csproj" />
     <ProjectReference Include="..\NWOS.Core\NWOS.Core.csproj" />
     <ProjectReference Include="..\NWOS.EngineConnect\NWOS.EngineConnect.csproj" />
+    <ProjectReference Include="..\NWOS.SafeWorkspace\NWOS.SafeWorkspace.csproj" />
   </ItemGroup>
 
 </Project>

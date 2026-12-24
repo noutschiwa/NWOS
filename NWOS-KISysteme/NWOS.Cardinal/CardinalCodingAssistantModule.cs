@@ -6,8 +6,10 @@ using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Runtime.InteropServices;
 using NWOS.AI;
 using NWOS.Contracts;
+using NWOS.SafeWorkspace;
 
 namespace NWOS.Cardinal;
 
@@ -103,6 +105,8 @@ public sealed class CardinalCodingAssistantModule : IModule
     private readonly string _reviewDirectory;
     private readonly string[]? _workspaceSearchRoots;
     private readonly ILogger<CardinalCodingAssistantModule> _logger;
+    private readonly SafeWorkspaceManager _safeWorkspace;
+    private readonly FeatureTestEnvironmentService _testEnvironment;
     private readonly Dictionary<string, CardinalCodeReview> _pendingReviews = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _reviewLock = new();
     private readonly object _runtimeErrorLock = new();
@@ -126,7 +130,8 @@ public sealed class CardinalCodingAssistantModule : IModule
         OpenAiChatClient? chatClient = null,
         string? stateDirectory = null,
         IEnumerable<string>? workspaceSearchRoots = null,
-        ILogger<CardinalCodingAssistantModule>? logger = null)
+        ILogger<CardinalCodingAssistantModule>? logger = null,
+        SafeWorkspaceManager? safeWorkspace = null)
     {
         _chatClient = chatClient ?? new OpenAiChatClient();
         _logger = logger ?? NullLogger<CardinalCodingAssistantModule>.Instance;
@@ -136,6 +141,15 @@ public sealed class CardinalCodingAssistantModule : IModule
                 "NWOS"));
         _reviewDirectory = Path.Combine(_stateDirectory, ReviewDirectoryName);
         _workspaceSearchRoots = workspaceSearchRoots?.ToArray();
+        _safeWorkspace = safeWorkspace ?? new SafeWorkspaceManager(new SafeWorkspaceOptions
+        {
+            DataRoot = _stateDirectory,
+        });
+        _safeWorkspace.AttachEmergencyBackup(new EmergencyBackupService(new SafeWorkspaceOptions
+        {
+            DataRoot = _stateDirectory,
+        }));
+        _testEnvironment = new FeatureTestEnvironmentService(_safeWorkspace);
         LoadPendingReviews();
     }
 
@@ -326,6 +340,19 @@ public sealed class CardinalCodingAssistantModule : IModule
     private async Task<string> HandleUserMessageAsync(string userMessage, CancellationToken cancellationToken)
     {
         var command = userMessage.Trim();
+        if (command.Equals("/safe", StringComparison.OrdinalIgnoreCase)
+            || command.Equals("/safe status", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildSafeWorkspaceStatus();
+        }
+
+        if (command.StartsWith("/safe ", StringComparison.OrdinalIgnoreCase))
+        {
+            return await HandleSafeWorkspaceCommandAsync(
+                command["/safe ".Length..].Trim(),
+                cancellationToken);
+        }
+
         if (command.Equals("/workspace", StringComparison.OrdinalIgnoreCase))
         {
             var currentRoot = LoadWorkspaceRoot();
@@ -369,6 +396,410 @@ public sealed class CardinalCodingAssistantModule : IModule
         }
 
         return await ProposeChangesAsync(root, command, cancellationToken);
+    }
+
+    private string BuildSafeWorkspaceStatus()
+    {
+        var features = _safeWorkspace.ListFeatures();
+        var currentRun = _testEnvironment.GetCurrentRun();
+        var backups = _safeWorkspace.EmergencyBackup?.ListBackups() ?? Array.Empty<ApplicationBackupManifest>();
+        var versions = _safeWorkspace.ListSourceBackups();
+        var sourceRoot = LoadWorkspaceRoot() ?? SafeWorkspaceOptions.DetectSourceRoot() ?? "nicht gefunden";
+        var isolation = _safeWorkspace.Permissions.DescribeIsolation();
+        var resources = _safeWorkspace.ResourceGuard.GetSnapshot();
+        var activeVersion = _safeWorkspace.GetActiveVersionState();
+        var transactions = _safeWorkspace.ListTransactions();
+        var manifestService = _safeWorkspace.Manifests;
+        // Signatur-Key-Info aus dem neuen DPAPI-geschützten Speicher
+        var keyInfo = manifestService.Signing.GetKeyInfo();
+        return new StringBuilder()
+            .AppendLine("SAFE WORKSPACE STATUS")
+            .AppendLine($"Quellworkspace: `{sourceRoot}`")
+            .AppendLine($"Isolierte Features: {features.Count}")
+            .AppendLine($"Testumgebung: {(currentRun is null ? "geschlossen" : $"{currentRun.RunId} (Feature {currentRun.FeatureId})")}")
+            .AppendLine($"App-Sicherungen: {backups.Count}, Versions-Backups: {versions.Count}, Transaktionen: {transactions.Count}")
+            .AppendLine($"Sandbox-Modus: {isolation.Mode}, Policy aktiv={isolation.PolicyEnforcementActive}, JobObjects={isolation.WindowsJobObjectsAvailable}, Container/VM={isolation.ContainerOrVmActive}, separater Windows-Benutzer={isolation.SeparateWindowsUserActive}")
+            // Neue schema v2 Felder hinzufügen
+            .AppendLine($"Sicherheits-Level: {isolation.SecurityLevel}, OverallIsolation={isolation.OverallIsolationStatus}")
+            .AppendLine($"Isolations-Warnungen: {string.Join("; ", isolation.Warnings)}")
+            .AppendLine($"Resource Guard: Prozesse {resources.ActiveProcesses}/{resources.MaxActiveProcesses}, Retry-Limit {resources.RetryLimit}, Log {resources.AuditLogBytes}/{resources.MaxLogBytes} Bytes, Workspace {resources.WorkspaceBytes}/{resources.WorkspaceLimitBytes} Bytes")
+            .AppendLine($"Aktive Version: {(activeVersion is null ? "nicht protokolliert" : $"{activeVersion.Version} ({activeVersion.Status}, Transaktion {activeVersion.TransactionId})")}")
+            .AppendLine($"Sicherheitsüberwachung: aktiv (Veröffentlichung/Integration nur mit bestandenem signiertem Manifest und Sandbox-Policy)")
+            // Key-Status (extern sichtbar, aber Klartext nicht weitergeben)
+            .AppendLine($"Signaturschlüssel: KeyId={keyInfo.ActiveKeyId}, SchemaVersion={keyInfo.SchemaVersion}, Protection={keyInfo.Protection}")
+            .AppendLine("Befehle: `/safe feature new <Titel> | <Beschreibung>`, `/safe feature list`, `/safe use <ID>`, `/safe test <ID>`, `/safe publish <ID>`, `/safe accept <ID>`, `/safe reject <ID>`, `/safe integrate <ID> BESTAETIGEN`, `/safe feedback <ID> <Beschreibung> | <Reproduzierbarkeit>`, `/safe testenv <ID>`, `/safe testenv stop`, `/safe backups`, `/safe recover`")
+            .ToString()
+            .TrimEnd();
+    }
+
+    private async Task<string> HandleSafeWorkspaceCommandAsync(string arguments, CancellationToken cancellationToken)
+    {
+        var firstSeparator = arguments.IndexOfAny(new[] { ' ', '\t' });
+        var action = (firstSeparator < 0 ? arguments : arguments[..firstSeparator]).Trim().ToLowerInvariant();
+        var rest = firstSeparator < 0 ? string.Empty : arguments[(firstSeparator + 1)..].Trim();
+
+        try
+        {
+            switch (action)
+            {
+                case "feature":
+                case "features":
+                    return await HandleSafeFeatureCommandAsync(rest, cancellationToken);
+                case "use":
+                    return UseSafeFeatureWorkspace(rest);
+                case "test":
+                case "testen":
+                case "prüfen":
+                case "pruefen":
+                    return await TestSafeFeatureAsync(rest, cancellationToken);
+                case "publish":
+                case "veröffentlichen":
+                case "veroeffentlichen":
+                    return PublishSafeFeature(rest);
+                case "accept":
+                case "akzeptieren":
+                    return AcceptSafeFeature(rest);
+                case "reject":
+                case "ablehnen":
+                    return RejectSafeFeature(rest);
+                case "integrate":
+                case "integrieren":
+                    return await IntegrateSafeFeatureAsync(rest, cancellationToken);
+                case "feedback":
+                case "fehler":
+                    return SubmitSafeFeatureFeedback(rest);
+                case "testenv":
+                case "testumgebung":
+                    return HandleTestEnvironmentCommand(rest);
+                case "backups":
+                case "sicherungen":
+                    return ListSafeBackups();
+                case "recover":
+                case "wiederherstellen":
+                    return RecoverLastKnownGood();
+                case "help":
+                case "hilfe":
+                    return BuildSafeWorkspaceStatus();
+                default:
+                    return "Unbekannter Safe-Workspace-Befehl. `/safe` zeigt alle Befehle.";
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException
+            or ArgumentException or InvalidDataException)
+        {
+            return $"Safe-Workspace-Fehler: {ex.Message}";
+        }
+    }
+
+    private async Task<string> HandleSafeFeatureCommandAsync(string rest, CancellationToken cancellationToken)
+    {
+        if (rest.Equals("list", StringComparison.OrdinalIgnoreCase)
+            || rest.Equals("liste", StringComparison.OrdinalIgnoreCase))
+        {
+            var features = _safeWorkspace.ListFeatures();
+            if (features.Count == 0)
+            {
+                return "Noch keine isolierten Features. Erstelle eines mit `/safe feature new <Titel> | <Beschreibung>`.";
+            }
+
+            return string.Join(
+                Environment.NewLine,
+                features.Select(feature =>
+                    $"- `{feature.Id}` {feature.Title} v{feature.FeatureVersion} [{feature.Status}] getestet={(feature.AllQualityChecksPassed ? "ja" : "nein")}"));
+        }
+
+        if (!rest.StartsWith("new ", StringComparison.OrdinalIgnoreCase)
+            && !rest.StartsWith("neu ", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Verwendung: `/safe feature new <Titel> | <Beschreibung>` oder `/safe feature list`";
+        }
+
+        var payload = rest[(rest.IndexOf(' ') + 1)..].Trim();
+        var parts = payload.Split('|', 2, StringSplitOptions.TrimEntries);
+        var title = parts[0];
+        var description = parts.Length > 1 ? parts[1] : string.Empty;
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return "Bitte einen Feature-Titel angeben.";
+        }
+
+        var sourceRoot = LoadWorkspaceRoot() ?? FindWorkspaceRoot() ?? SafeWorkspaceOptions.DetectSourceRoot();
+        if (sourceRoot is null || !SafeWorkspaceOptions.IsSourceRoot(sourceRoot))
+        {
+            return "Kein NWOS-Quellworkspace gefunden. Setze ihn zuerst mit `/workspace \"C:\\Pfad\\zu\\NWOS\"` oder `/workspace auto`.";
+        }
+
+        var feature = _safeWorkspace.CreateFeature(title, description, sourceRoot);
+        var workspaceMessage = SetWorkspace(feature.WorkspacePath);
+        return new StringBuilder()
+            .AppendLine($"Isoliertes Feature erstellt: `{feature.Id}` – {feature.Title}")
+            .AppendLine($"Isolierte Kopie: `{feature.WorkspacePath}`")
+            .AppendLine($"Zielversion: {feature.TargetNwosVersion}; Quellstand bleibt unverändert.")
+            .AppendLine(workspaceMessage)
+            .AppendLine($"Nächste Schritte: Änderungen beschreiben, dann `/safe test {feature.Id}`, danach `/safe publish {feature.Id}`.")
+            .ToString()
+            .TrimEnd();
+    }
+
+    private string UseSafeFeatureWorkspace(string featureId)
+    {
+        var feature = _safeWorkspace.GetFeature(featureId);
+        return feature is null
+            ? $"Feature `{featureId}` nicht gefunden."
+            : SetWorkspace(feature.WorkspacePath);
+    }
+
+    private async Task<string> TestSafeFeatureAsync(string featureId, CancellationToken cancellationToken)
+    {
+        var result = await _safeWorkspace.RunQualityChecksAsync(featureId.Trim(), cancellationToken);
+        var builder = new StringBuilder();
+        builder.AppendLine($"Qualitätszyklus für `{result.Feature.Id}`: {(result.Passed ? "BESTANDEN" : "FEHLGESCHLAGEN")}");
+        foreach (var step in result.Steps)
+        {
+            builder.AppendLine($"- {step.Name}: {(step.Passed ? "bestanden" : "fehlgeschlagen")} – {step.Summary}");
+            if (!step.Passed && !string.IsNullOrWhiteSpace(step.Output))
+            {
+                var output = step.Output.Length > 1200 ? step.Output[..1200] + "…" : step.Output;
+                builder.AppendLine("  ```");
+                builder.AppendLine("  " + output.Replace("\n", "\n  "));
+                builder.AppendLine("  ```");
+            }
+        }
+
+        builder.AppendLine(result.Passed
+            ? $"Veröffentlichen mit `/safe publish {result.Feature.Id}`."
+            : "Fehlerbericht wurde im Feature gespeichert. Fehler beheben und erneut `/safe test` ausführen; fehlerhafte Versionen werden nicht veröffentlicht.");
+        return builder.ToString().TrimEnd();
+    }
+
+    private string PublishSafeFeature(string featureId)
+    {
+        var publication = _safeWorkspace.PublishFeature(featureId.Trim());
+        return new StringBuilder()
+            .AppendLine($"[[SAFE-TEST:{publication.FeatureId}|{publication.FeatureVersion}|{publication.Title}]]")
+            .AppendLine($"FEATURE VERÖFFENTLICHT ZUR SAFE-WORKSPACE-TESTPHASE")
+            .AppendLine($"Titel: {publication.Title}")
+            .AppendLine($"Feature-Version: {publication.FeatureVersion}")
+            .AppendLine($"Zielversion: {publication.TargetNwosVersion}")
+            .AppendLine($"Beschreibung: {publication.Description}")
+            .AppendLine($"Neue Funktionen: {(publication.NewFeatures.Count == 0 ? "keine gesondert angegeben" : string.Join(", ", publication.NewFeatures))}")
+            .AppendLine($"Testergebnisse: {string.Join("; ", publication.Tests)}")
+            .AppendLine($"Bekannte Einschränkungen: {(publication.KnownLimitations.Count == 0 ? "keine" : string.Join(", ", publication.KnownLimitations))}")
+            .AppendLine($"Kompatibilität: {publication.Compatibility}")
+            .AppendLine($"Aktion: {publication.ButtonLabel}")
+            .ToString()
+            .TrimEnd();
+    }
+
+    private string AcceptSafeFeature(string featureId)
+    {
+        var feature = _safeWorkspace.AcceptFeature(featureId.Trim());
+        return $"Feature `{feature.Id}` wurde in der Testumgebung akzeptiert. Integration nur nach ausdrücklicher Freigabe: `/safe integrate {feature.Id} BESTAETIGEN`.";
+    }
+
+    private string RejectSafeFeature(string rest)
+    {
+        var parts = rest.Split(' ', 2, StringSplitOptions.TrimEntries);
+        var feature = _safeWorkspace.RejectFeature(parts[0], parts.Length > 1 ? parts[1] : null);
+        return $"Feature `{feature.Id}` wurde abgelehnt.";
+    }
+
+    private async Task<string> IntegrateSafeFeatureAsync(string rest, CancellationToken cancellationToken)
+    {
+        var parts = rest.Split(' ', 2, StringSplitOptions.TrimEntries);
+        var featureId = parts.Length > 0 ? parts[0] : string.Empty;
+        var confirmation = parts.Length > 1 ? parts[1] : string.Empty;
+        var approved = confirmation.Contains("BESTAETIGEN", StringComparison.OrdinalIgnoreCase)
+            || confirmation.Contains("BESTÄTIGEN", StringComparison.OrdinalIgnoreCase)
+            || confirmation.Contains("CONFIRM", StringComparison.OrdinalIgnoreCase);
+        if (!approved)
+        {
+            return $"Integration von `{featureId}` nur mit ausdrücklicher Freigabe: `/safe integrate {featureId} BESTAETIGEN`. Voraussetzung: bestandene Tests und Akzeptanz in der Testumgebung.";
+        }
+
+        var feature = _safeWorkspace.GetFeature(featureId);
+        var sourceRoot = feature?.SourceRoot;
+        var result = await _safeWorkspace.IntegrateFeatureAsync(featureId, true, sourceRoot, cancellationToken);
+        var builder = new StringBuilder(result.Message);
+        if (result.Backup is not null)
+        {
+            builder.AppendLine();
+            builder.AppendLine($"Wiederherstellungspunkt: `{result.Backup.Version}` (vorherige Version {result.Backup.PreviousVersion}).");
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    private string SubmitSafeFeatureFeedback(string rest)
+    {
+        var parts = rest.Split(' ', 2, StringSplitOptions.TrimEntries);
+        var featureId = parts.Length > 0 ? parts[0] : string.Empty;
+        var payload = parts.Length > 1 ? parts[1] : string.Empty;
+        var payloadParts = payload.Split('|', 2, StringSplitOptions.TrimEntries);
+        var description = payloadParts.Length > 0 ? payloadParts[0] : string.Empty;
+        var reproducible = payloadParts.Length > 1 ? payloadParts[1] : "unbekannt";
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return "Verwendung: `/safe feedback <Feature-ID> <Beschreibung> | <Reproduzierbarkeit>`";
+        }
+
+        var feature = _safeWorkspace.GetFeature(featureId);
+        if (feature is null)
+        {
+            return $"Feature `{featureId}` nicht gefunden.";
+        }
+
+        var logs = CollectTestEnvironmentLogs(feature.Id);
+        var systemInfo =
+            $"OS: {RuntimeInformation.OSDescription}; Runtime: {RuntimeInformation.FrameworkDescription}; " +
+            $"Maschine: {Environment.MachineName}; CPUs: {Environment.ProcessorCount}; " +
+            $"Zeit: {DateTimeOffset.UtcNow:O}";
+        var environment =
+            $"Testumgebung={Environment.GetEnvironmentVariable("NWOS_TEST_ENV") ?? "nein"}; " +
+            $"Feature={feature.Id}; FeatureVersion={feature.FeatureVersion}; " +
+            $"Zielversion={feature.TargetNwosVersion}; Lauf={Environment.GetEnvironmentVariable("NWOS_TEST_RUN_ID") ?? "unbekannt"}";
+        var feedback = _safeWorkspace.SubmitFeedback(
+            feature.Id,
+            "error",
+            description,
+            feature.Title,
+            logs,
+            reproducible,
+            systemInfo,
+            environment);
+        return feedback is null
+            ? "Feedback konnte nicht gespeichert werden."
+            : $"Fehlerbericht `{feedback.Id}` für `{feature.Id}` v{feature.FeatureVersion} gespeichert und an Cardinal zurückgegeben. Status: {_safeWorkspace.GetFeature(feature.Id)?.Status}.";
+    }
+
+    private string CollectTestEnvironmentLogs(string featureId)
+    {
+        var builder = new StringBuilder();
+        var currentRun = _testEnvironment.GetCurrentRun();
+        if (currentRun is not null && currentRun.FeatureId.Equals(featureId, StringComparison.OrdinalIgnoreCase))
+        {
+            var logDirectory = Path.Combine(currentRun.RunDirectory, "logs");
+            if (Directory.Exists(logDirectory))
+            {
+                foreach (var file in Directory.EnumerateFiles(logDirectory, "*.log"))
+                {
+                    builder.AppendLine($"--- {Path.GetFileName(file)} ---");
+                    try
+                    {
+                        var text = File.ReadAllText(file);
+                        builder.AppendLine(text.Length > 6000 ? text[^6000..] : text);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        builder.AppendLine("(nicht lesbar: " + ex.Message + ")");
+                    }
+                }
+            }
+        }
+
+        var auditLines = _safeWorkspace.Audit.ReadAll();
+        if (auditLines.Count > 0)
+        {
+            builder.AppendLine("--- Audit (letzte Einträge) ---");
+            foreach (var line in auditLines.TakeLast(20))
+            {
+                builder.AppendLine(line);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private string HandleTestEnvironmentCommand(string rest)
+    {
+        if (rest.Equals("stop", StringComparison.OrdinalIgnoreCase)
+            || rest.Equals("schliessen", StringComparison.OrdinalIgnoreCase)
+            || rest.Equals("schließen", StringComparison.OrdinalIgnoreCase))
+        {
+            return _testEnvironment.StopTestEnvironment()
+                ? "Testumgebung wurde geschlossen; Testinformationen wurden gespeichert."
+                : "Keine laufende Testumgebung vorhanden.";
+        }
+
+        if (rest.Equals("status", StringComparison.OrdinalIgnoreCase))
+        {
+            var current = _testEnvironment.GetCurrentRun();
+            return current is null
+                ? "Keine laufende Testumgebung."
+                : $"Testumgebung läuft: {current.RunId} für `{current.FeatureId}` v{current.FeatureVersion} (Pipe {current.PipeName}, Ordner `{current.RunDirectory}`).";
+        }
+
+        var featureId = rest.Trim();
+        if (featureId.Length == 0)
+        {
+            return "Verwendung: `/safe testenv <Feature-ID>` oder `/safe testenv stop`";
+        }
+
+        var run = _testEnvironment.StartTestEnvironment(featureId);
+        if (!string.Equals(run.Status, "running", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Testumgebung konnte nicht gestartet werden (Status: {run.Status}). Ordner: `{run.RunDirectory}`.";
+        }
+
+        return new StringBuilder()
+            .AppendLine($"TESTUMGEBUNG GESTARTET: {run.RunId}")
+            .AppendLine($"Feature: {run.Title} (`{run.FeatureId}`) v{run.FeatureVersion}")
+            .AppendLine($"Isolierte App: `{run.ApplicationDirectory}`")
+            .AppendLine($"Eigene Konfiguration: `{run.ConfigDirectory}`")
+            .AppendLine($"Eigene Daten: `{run.DataDirectory}`")
+            .AppendLine($"Eigene IPC-Pipe: {run.PipeName}; überschriebene Assemblies: {run.OverlaidAssemblies}")
+            .AppendLine("Die Testversion ist im Fenster klar gekennzeichnet und enthält „Feature akzeptieren“ und „Fehler melden“.")
+            .AppendLine("Schließen: `/safe testenv stop`")
+            .ToString()
+            .TrimEnd();
+    }
+
+    private string ListSafeBackups()
+    {
+        var appBackups = _safeWorkspace.EmergencyBackup?.ListBackups() ?? Array.Empty<ApplicationBackupManifest>();
+        var versionBackups = _safeWorkspace.ListSourceBackups();
+        var builder = new StringBuilder();
+        builder.AppendLine("App-Sicherungen (Emergency Backup):");
+        if (appBackups.Count == 0)
+        {
+            builder.AppendLine("- keine");
+        }
+        else
+        {
+            foreach (var backup in appBackups)
+            {
+                builder.AppendLine($"- `{backup.Id}` {backup.Version} {backup.Label} ({backup.FileCount} Dateien, verifiziert={backup.IsVerified}, {backup.CreatedAt:u})");
+            }
+        }
+
+        builder.AppendLine("Versions-Backups (Quellstand):");
+        if (versionBackups.Count == 0)
+        {
+            builder.AppendLine("- keine");
+        }
+        else
+        {
+            foreach (var backup in versionBackups)
+            {
+                builder.AppendLine($"- `{backup.Version}` vorher {backup.PreviousVersion}, Feature {backup.FeatureId}, verifiziert={backup.IsVerified}");
+            }
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    private string RecoverLastKnownGood()
+    {
+        var service = _safeWorkspace.EmergencyBackup;
+        if (service is null)
+        {
+            return "Emergency Backup ist nicht verfügbar.";
+        }
+
+        var report = service.RestoreLastKnownGood();
+        return report.Success
+            ? $"Emergency Backup wiederhergestellt: {report.Message} (Bericht `{report.ReportId}`)."
+            : $"Emergency Backup fehlgeschlagen: {report.Message}";
     }
 
     private string? FindWorkspaceRoot()

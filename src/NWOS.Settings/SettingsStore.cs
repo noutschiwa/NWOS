@@ -14,6 +14,13 @@ namespace NWOS.Settings;
 /// Nur lokale Speicherung (Abschnitt 34) - kein Modul, das über diesen Store
 /// Einstellungen liest oder schreibt, sendet dabei Daten nach außen.
 /// </summary>
+/// <remarks>
+/// Module-ID-Konventionen:
+/// - Desktop: "NWOS.Desktop"
+/// - Alice: "NWOS.Alice"  
+/// - Marc: "NWOS.Marc"
+/// - KI/System: "KI" (für KI-spezifische Einstellungen wie GPU/CPU Limits)
+/// </remarks>
 public sealed class SettingsStore
 {
     private readonly string _settingsFilePath;
@@ -86,4 +93,12 @@ public sealed class SettingsStore
         _sections.TryGetValue(moduleId, out var section)
             ? section
             : new Dictionary<string, string>();
+
+    /// <summary>
+    /// Entfernt einen Modul-Abschnitt vollständig (z. B. wenn ein Modul deaktiviert wird).
+    /// </summary>
+    public void RemoveSection(string moduleId)
+    {
+        _sections.Remove(moduleId);
+    }
 }

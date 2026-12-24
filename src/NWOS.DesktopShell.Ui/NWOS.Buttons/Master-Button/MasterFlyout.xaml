@@ -19,7 +19,8 @@
                       Cursor="Hand"
                       ToolTip="NWOS-Startmenü"
                       Click="MasterToggleButton_Click">
-            <Image Source="/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Button Logo.jpeg"
+            <Image x:Name="MasterButtonLogoImage"
+                   Source="/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Logo.webp"
                    Stretch="UniformToFill"
                    RenderOptions.BitmapScalingMode="HighQuality" />
         </ToggleButton>
@@ -57,7 +58,7 @@
                         </Grid.ColumnDefinitions>
                         <Image x:Name="MenuBackgroundImage"
                                Grid.ColumnSpan="2"
-                               Source="/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Master-Background.jpeg"
+                               Source="/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Hintergrund.webp"
                                Stretch="UniformToFill"
                                Opacity="0.32"
                                IsHitTestVisible="False" />
@@ -85,7 +86,7 @@
                                                FontSize="13"
                                                VerticalAlignment="Center" />
                                     <Image x:Name="FortressImage"
-                                           Source="/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Flyout-Festung.jpeg"
+                                           Source="/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Flyout Festung.webp"
                                            Width="76"
                                            Height="52"
                                            HorizontalAlignment="Center"
@@ -187,6 +188,13 @@
                                                 Click="ExitToWindows_Click"
                                                 Style="{StaticResource TaskbarButtonStyle}" />
                                     </UniformGrid>
+                                    <Button x:Name="EmergencyBackupButton"
+                                            Content="Emergency Backup Load"
+                                            Height="44"
+                                            Margin="4,6,4,0"
+                                            ToolTip="NWOS kontrolliert beenden, letzten bestätigten funktionsfähigen Stand wiederherstellen und neu starten"
+                                            Click="EmergencyBackup_Click"
+                                            Style="{StaticResource TaskbarButtonStyle}" />
                                 </StackPanel>
 
                                 <Border x:Name="CardinalAdminConsolePanel"
@@ -258,8 +266,10 @@
                                                      Foreground="#F9FAFB"
                                                      CaretBrush="#60A5FA"
                                                      BorderBrush="#334155"
+                                                     TextChanged="CardinalCommandInputBox_TextChanged"
+                                                     PreviewKeyDown="CardinalCommandInputBox_PreviewKeyDown"
                                                      KeyDown="CardinalCommandInputBox_KeyDown"
-                                                     ToolTip="Chat-Nachricht senden oder Befehl: status, events, scan, hide" />
+                                                     ToolTip="Chat-Nachricht senden oder / für alle Befehle" />
                                             <Button Grid.Column="1"
                                                     Content="Ausführen"
                                                     Margin="6,0,0,0"
@@ -268,6 +278,64 @@
                                                     Click="SendCardinalCommand_Click"
                                                     Style="{StaticResource TaskbarButtonStyle}" />
                                         </Grid>
+
+                                        <Border x:Name="CommandSuggestionPanel"
+                                                Visibility="Collapsed"
+                                                Margin="0,6,0,0"
+                                                Background="#0D1017"
+                                                BorderBrush="#334155"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <ListBox x:Name="CommandSuggestionList"
+                                                     MaxHeight="170"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="#F3F4F6"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     PreviewMouseLeftButtonUp="CommandSuggestionList_PreviewMouseLeftButtonUp">
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem">
+                                                        <Setter Property="Padding" Value="6,4" />
+                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                        <Setter Property="Background" Value="Transparent" />
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="ListBoxItem">
+                                                                    <Border x:Name="ItemBorder"
+                                                                            Background="{TemplateBinding Background}"
+                                                                            Padding="{TemplateBinding Padding}">
+                                                                        <ContentPresenter />
+                                                                    </Border>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#18283C" />
+                                                                        </Trigger>
+                                                                        <Trigger Property="IsSelected" Value="True">
+                                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#1E3A5F" />
+                                                                        </Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Command}"
+                                                                       Foreground="#93C5FD"
+                                                                       FontFamily="Consolas"
+                                                                       FontSize="11"
+                                                                       TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Description}"
+                                                                       Foreground="#9CA3AF"
+                                                                       FontSize="10"
+                                                                       TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Border>
 
                                         <UniformGrid Columns="4" Margin="0,6,0,0">
                                             <Button Content="Status" Tag="status" Margin="2"
@@ -283,6 +351,34 @@
                                                     Click="ConsoleQuickAction_Click"
                                                     Style="{StaticResource TaskbarButtonStyle}" />
                                         </UniformGrid>
+
+                                        <Border x:Name="SafeWorkspaceTestPanel"
+                                                Visibility="Collapsed"
+                                                Margin="0,8,0,0"
+                                                Padding="8"
+                                                Background="#1A2A1F"
+                                                BorderBrush="#22C55E"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <StackPanel>
+                                                <TextBlock Text="Safe-Workspace-Veröffentlichung"
+                                                           Foreground="#86EFAC"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock x:Name="SafeWorkspaceTestInfoTextBlock"
+                                                           Foreground="#D1FAE5"
+                                                           FontSize="10"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,3,0,6" />
+                                                <Button x:Name="SafeWorkspaceTestButton"
+                                                        Content="Feature im Safe Workspace testen"
+                                                        Height="34"
+                                                        Click="SafeWorkspaceTest_Click"
+                                                        Background="#14532D"
+                                                        Foreground="#DCFCE7"
+                                                        BorderBrush="#22C55E" />
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                 </Border>
 

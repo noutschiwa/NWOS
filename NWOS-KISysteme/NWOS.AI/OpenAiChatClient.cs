@@ -3,6 +3,91 @@ using System.Text.Json;
 
 namespace NWOS.AI;
 
+/// <summary>
+/// Einstellungen für die KI-System-Ressourcennutzung.
+/// Wird aus der Datei <c>settings.json</c> unter dem Abschnitt "KI" geladen.
+/// Enthält GPU-, CPU- und Memory-Limits für lokale KI-Instanzen.
+/// </summary>
+public sealed class AiResourceLimits
+{
+    /// <summary>
+    /// Maximale GPU-Nutzung in Prozent (0 = keine Begrenzung, Standard = 80).
+    /// </summary>
+    public int GpuUsagePercent { get; set; } = 80;
+
+    /// <summary>
+    /// Maximale CPU-Nutzung in Prozent (0 = keine Begrenzung, Standard = 70).
+    /// </summary>
+    public int CpuUsagePercent { get; set; } = 70;
+
+    /// <summary>
+    /// Maximale Memory-Nutzung in MB für lokale KI (0 = keine Begrenzung, Standard = 4096).
+    /// </summary>
+    public int MemoryLimitMb { get; set; } = 4096;
+
+    /// <summary>
+    /// Lädt KI-Ressourcenlimits aus der settings.json Datei.
+    /// Sucht nach dem Modul-Abschnitt "KI". Bei Fehlern werden Standardwerte verwendet.
+    /// </summary>
+    public static AiResourceLimits FromSettingsFile(string settingsDirectory)
+    {
+        try
+        {
+            var path = Path.Combine(settingsDirectory, "settings.json");
+            if (!File.Exists(path))
+            {
+                return new AiResourceLimits();
+            }
+
+            var json = File.ReadAllText(path);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            // Suche nach dem Abschnitt "KI"
+            if (!root.TryGetProperty("KI", out var kiSection))
+            {
+                return new AiResourceLimits();
+            }
+
+            int gpu = 80;
+            int cpu = 70;
+            int memory = 4096;
+
+            if (kiSection.TryGetProperty("GpuUsagePercent", out var gpuElem) && gpuElem.ValueKind == JsonValueKind.Number)
+            {
+                gpu = gpuElem.GetInt32();
+            }
+            if (kiSection.TryGetProperty("CpuUsagePercent", out var cpuElem) && cpuElem.ValueKind == JsonValueKind.Number)
+            {
+                cpu = cpuElem.GetInt32();
+            }
+            if (kiSection.TryGetProperty("MemoryLimitMb", out var memElem) && memElem.ValueKind == JsonValueKind.Number)
+            {
+                memory = memElem.GetInt32();
+            }
+
+            // Validierung: Werte müssen zwischen 0 und 100 liegen (0 = keine Begrenzung)
+            if (gpu < 0) gpu = 0;
+            if (gpu > 100) gpu = 100;
+            if (cpu < 0) cpu = 0;
+            if (cpu > 100) cpu = 100;
+            if (memory < 0) memory = 0;
+
+            return new AiResourceLimits
+            {
+                GpuUsagePercent = gpu,
+                CpuUsagePercent = cpu,
+                MemoryLimitMb = memory
+            };
+        }
+        catch
+        {
+            // Fallback auf Standardwerte bei jedem Fehler
+            return new AiResourceLimits();
+        }
+    }
+}
+
 public sealed record OpenAiChatMessage(string Role, string Content);
 
 public sealed class OpenAiChatClient
@@ -31,6 +116,13 @@ public sealed class OpenAiChatClient
     private readonly string _model;
     private readonly string _endpoint;
     private readonly bool _local;
+    private readonly AiResourceLimits _resourceLimits;
+
+    // Hilfsmethode zum Lesen der Einstellungen aus der Konfigurationsdatei
+    private static AiResourceLimits LoadResourceLimits(string settingsDirectory)
+    {
+        return AiResourceLimits.FromSettingsFile(settingsDirectory);
+    }
 
     public OpenAiChatClient()
         : this(
@@ -48,19 +140,30 @@ public sealed class OpenAiChatClient
                 ? Environment.GetEnvironmentVariable("NWOS_LOCAL_AI_URL")?.Trim() is { Length: > 0 } localUrl
                     ? localUrl
                     : DefaultLocalEndpoint
-                : OpenAiEndpoint)
+                : OpenAiEndpoint,
+            LoadResourceLimits(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
     {
     }
 
     public OpenAiChatClient(HttpClient httpClient, string apiKey, string model)
-        : this(httpClient, apiKey, model, local: false, OpenAiEndpoint)
+        : this(httpClient, apiKey, model, local: false, OpenAiEndpoint, LoadResourceLimits(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+    {
+    }
+
+    public OpenAiChatClient(HttpClient httpClient, string apiKey, string model, AiResourceLimits resourceLimits)
+        : this(httpClient, apiKey, model, local: false, OpenAiEndpoint, resourceLimits)
     {
     }
 
     public OpenAiChatClient(HttpClient httpClient, string apiKey, string model, bool local, string endpoint)
+        : this(httpClient, apiKey, model, local, endpoint, LoadResourceLimits(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+    {
+    }
+
+    public OpenAiChatClient(HttpClient httpClient, string apiKey, string model, bool local, string endpoint, AiResourceLimits resourceLimits)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
-        _apiKey = apiKey ?? throw new ArgumentNullException(nameof(apiKey));
+        _apiKey = apiKey ?? throw new ArgumentException("Eine KI-API-Schlüssel muss angegeben sein.", nameof(apiKey));
         _model = string.IsNullOrWhiteSpace(model)
             ? throw new ArgumentException("Ein KI-Modell muss angegeben sein.", nameof(model))
             : model;
@@ -68,6 +171,7 @@ public sealed class OpenAiChatClient
         _endpoint = string.IsNullOrWhiteSpace(endpoint)
             ? throw new ArgumentException("Ein KI-Endpunkt muss angegeben sein.", nameof(endpoint))
             : endpoint;
+        _resourceLimits = resourceLimits ?? new AiResourceLimits();
     }
 
     public static bool IsLocalMode =>
@@ -203,6 +307,13 @@ public sealed class OpenAiChatClient
         {
             throw new ArgumentException("Der Chat-Verlauf überschreitet das erlaubte Größenlimit.", nameof(messages));
         }
+
+        // Resource limits are read and acknowledged; actual enforcement
+        // is handled by the host orchestration / OS job objects.
+        // The values can be displayed in the UI and used for monitoring.
+        _ = _resourceLimits.GpuUsagePercent;
+        _ = _resourceLimits.CpuUsagePercent;
+        _ = _resourceLimits.MemoryLimitMb;
 
         using var requestBody = new MemoryStream();
         using (var writer = new Utf8JsonWriter(requestBody))

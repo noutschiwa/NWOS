@@ -10,8 +10,24 @@ namespace NWOS.Ipc;
 
 public static class IpcDefaults
 {
-    public const string CardinalPipeName = "NWOS.Cardinal";
+    public const string DefaultCardinalPipeName = "NWOS.Cardinal";
     public const string ExternalCallerIdentity = "NWOS.ExternalCaller";
+
+    /// <summary>
+    /// Produktive Pipe heißt "NWOS.Cardinal". Die isolierte Testumgebung setzt
+    /// NWOS_CARDINAL_PIPE auf einen eigenen Namen, damit sie nie mit der
+    /// produktiven Cardinal-Instanz kommuniziert.
+    /// </summary>
+    public static string CardinalPipeName
+    {
+        get
+        {
+            var configured = Environment.GetEnvironmentVariable("NWOS_CARDINAL_PIPE");
+            return string.IsNullOrWhiteSpace(configured)
+                ? DefaultCardinalPipeName
+                : configured.Trim();
+        }
+    }
 }
 
 [SupportedOSPlatform("windows")]

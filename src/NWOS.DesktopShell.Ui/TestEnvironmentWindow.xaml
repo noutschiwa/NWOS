@@ -1,0 +1,93 @@
+<Window x:Class="NWOS.DesktopShell.Ui.TestEnvironmentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NWOS TESTUMGEBUNG – isolierte Testversion"
+        Width="440"
+        SizeToContent="Height"
+        WindowStartupLocation="Manual"
+        Topmost="True"
+        ResizeMode="NoResize"
+        Background="#F0192335"
+        Foreground="#F3F4F6">
+    <Border BorderBrush="#F59E0B" BorderThickness="1" Padding="14">
+        <StackPanel>
+            <TextBlock Text="TESTVERSION – SAFE WORKSPACE"
+                       Foreground="#FCD34D"
+                       FontSize="15"
+                       FontWeight="Bold" />
+            <TextBlock x:Name="FeatureInfoTextBlock"
+                       Foreground="#EAF5FF"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       Margin="0,6,0,0" />
+            <TextBlock Text="Diese Kopie ist vollständig vom produktiven NWOS getrennt. Eigene Konfiguration, eigene Daten, eigene IPC-Pipe."
+                       Foreground="#9FC4E8"
+                       FontSize="10"
+                       TextWrapping="Wrap"
+                       Margin="0,4,0,8" />
+
+            <UniformGrid Columns="2" Margin="0,0,0,8">
+                <Button x:Name="AcceptFeatureButton"
+                        Content="Feature akzeptieren"
+                        Height="34"
+                        Margin="0,0,4,0"
+                        Click="AcceptFeature_Click"
+                        Background="#14532D"
+                        Foreground="#DCFCE7"
+                        BorderBrush="#22C55E" />
+                <Button x:Name="ReportErrorButton"
+                        Content="Fehler melden"
+                        Height="34"
+                        Margin="4,0,0,0"
+                        Click="ReportError_Click"
+                        Background="#7F1D1D"
+                        Foreground="#FEE2E2"
+                        BorderBrush="#EF4444" />
+            </UniformGrid>
+
+            <TextBlock Text="Fehlerbeschreibung (wird mit Logs, Zeitpunkt, Systeminfos und Feature-Version an Cardinal gesendet):"
+                       Foreground="#C5D5E8"
+                       FontSize="10"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,4" />
+            <TextBox x:Name="FeedbackDescriptionBox"
+                     Height="56"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     Background="#D91A2D43"
+                     Foreground="#F3F4F6"
+                     CaretBrush="#FCD34D"
+                     BorderBrush="#7089A6"
+                     Padding="6,4" />
+            <DockPanel Margin="0,6,0,0">
+                <TextBlock Text="Reproduzierbar:"
+                           Foreground="#C5D5E8"
+                           FontSize="11"
+                           VerticalAlignment="Center"
+                           Margin="0,0,6,0" />
+                <ComboBox x:Name="ReproducibleComboBox"
+                          Background="#1B2230"
+                          Foreground="#F3F4F6"
+                          BorderBrush="#334155">
+                    <ComboBoxItem Content="Ja" IsSelected="True" />
+                    <ComboBoxItem Content="Nein" />
+                    <ComboBoxItem Content="Unbekannt" />
+                </ComboBox>
+            </DockPanel>
+
+            <TextBlock x:Name="StatusTextBlock"
+                       Foreground="#86EFAC"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Margin="0,8,0,0" />
+            <Button x:Name="CloseTestEnvironmentButton"
+                    Content="Testumgebung schließen"
+                    Height="32"
+                    Margin="0,10,0,0"
+                    Click="CloseTestEnvironment_Click"
+                    Background="#1F2937"
+                    Foreground="#E5E7EB"
+                    BorderBrush="#475569" />
+        </StackPanel>
+    </Border>
+</Window>

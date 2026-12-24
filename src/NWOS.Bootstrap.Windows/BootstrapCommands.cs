@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using NWOS.Host;
+using NWOS.Ipc;
+using NWOS.SafeWorkspace;
 using NWOS.SystemCenter.Windows;
 using NWOS.WindowsIntegration;
 
@@ -32,6 +35,8 @@ public static class BootstrapCommands
             "shell-status" => await ShowShellStatusAsync(),
             "register-shell" => await RegisterShellAsync(),
             "restore-shell" => await RestoreShellAsync(),
+            "emergency-recover" => EmergencyRecover(args),
+            "list-backups" => ListBackups(args),
             "--help" or "-h" or "help" => PrintUsage(),
             _ => PrintUnknownCommand(command),
         };
@@ -42,7 +47,14 @@ public static class BootstrapCommands
         // Nur eine Cardinal-Instanz pro Windows-Benutzer: Autostart und
         // Start-Verknüpfung könnten sonst beide einen Kern starten (doppelte
         // Pipe, doppelte Alice-Überwachung).
-        using var singleInstance = new Mutex(false, @"Local\NWOS.Cardinal.SingleInstance", out var isFirstInstance);
+        var mutexName = "Local\\NWOS.Cardinal.SingleInstance";
+        var pipeName = IpcDefaults.CardinalPipeName;
+        if (!string.Equals(pipeName, IpcDefaults.DefaultCardinalPipeName, StringComparison.OrdinalIgnoreCase))
+        {
+            mutexName += "." + pipeName;
+        }
+
+        using var singleInstance = new Mutex(false, mutexName, out var isFirstInstance);
         if (!isFirstInstance)
         {
             Console.WriteLine("NWOS (Cardinal) läuft bereits - zweite Instanz wird nicht gestartet.");
@@ -109,6 +121,119 @@ public static class BootstrapCommands
         return 0;
     }
 
+    private static int EmergencyRecover(string[] args)
+    {
+        var installDirectory = ReadOption(args, "--install-dir");
+        var dataDirectory = ReadOption(args, "--data-dir");
+        var backupId = ReadOption(args, "--backup-id");
+        var noRestart = args.Any(arg => arg.Equals("--no-restart", StringComparison.OrdinalIgnoreCase));
+        var noStop = args.Any(arg => arg.Equals("--no-stop", StringComparison.OrdinalIgnoreCase));
+
+        var options = new SafeWorkspaceOptions
+        {
+            DataRoot = string.IsNullOrWhiteSpace(dataDirectory)
+                ? SafeWorkspaceOptions.DefaultDataRoot()
+                : Path.GetFullPath(dataDirectory),
+            InstallDirectory = string.IsNullOrWhiteSpace(installDirectory)
+                ? null
+                : Path.GetFullPath(installDirectory),
+        };
+        var service = new EmergencyBackupService(options);
+        var report = string.IsNullOrWhiteSpace(backupId)
+            ? service.RestoreLastKnownGood(options.InstallDirectory, stopProcesses: !noStop)
+            : service.RestoreBackup(backupId, options.InstallDirectory, stopProcesses: !noStop);
+
+        Console.WriteLine("NWOS EMERGENCY BACKUP LOAD");
+        Console.WriteLine($"Bericht: {report.ReportId}");
+        Console.WriteLine($"Ergebnis: {(report.Success ? "ERFOLGREICH" : "FEHLGESCHLAGEN")}");
+        Console.WriteLine($"Version: {report.RestoredVersion}");
+        Console.WriteLine($"Meldung: {report.Message}");
+        Console.WriteLine($"Installationsordner: {report.ApplicationDirectory}");
+
+        if (!report.Success)
+        {
+            return 1;
+        }
+
+        if (!noRestart)
+        {
+            RestartNwos(report.ApplicationDirectory);
+        }
+
+        return 0;
+    }
+
+    private static int ListBackups(string[] args)
+    {
+        var dataDirectory = ReadOption(args, "--data-dir");
+        var options = new SafeWorkspaceOptions
+        {
+            DataRoot = string.IsNullOrWhiteSpace(dataDirectory)
+                ? SafeWorkspaceOptions.DefaultDataRoot()
+                : Path.GetFullPath(dataDirectory),
+        };
+        var service = new EmergencyBackupService(options);
+        var backups = service.ListBackups();
+        if (backups.Count == 0)
+        {
+            Console.WriteLine("Keine Emergency-Backups vorhanden.");
+            return 0;
+        }
+
+        foreach (var backup in backups)
+        {
+            Console.WriteLine(
+                $"{backup.Id} | Version {backup.Version} | {backup.Label} | " +
+                $"{backup.FileCount} Dateien | verifiziert={service.IsBackupIntact(backup)} | {backup.CreatedAt:u}");
+        }
+
+        return 0;
+    }
+
+    private static void RestartNwos(string applicationDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(applicationDirectory))
+        {
+            return;
+        }
+
+        var bootstrap = Path.Combine(applicationDirectory, "NWOS.Bootstrap.Windows.exe");
+        if (!File.Exists(bootstrap))
+        {
+            Console.WriteLine("Neustart nicht möglich: NWOS.Bootstrap.Windows.exe fehlt.");
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = bootstrap,
+                Arguments = "run",
+                WorkingDirectory = applicationDirectory,
+                UseShellExecute = true,
+            });
+            Console.WriteLine("NWOS wurde neu gestartet.");
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Console.WriteLine("Neustart fehlgeschlagen: " + ex.Message);
+        }
+    }
+
+    private static string? ReadOption(string[] args, string name)
+    {
+        for (var index = 0; index < args.Length - 1; index++)
+        {
+            if (args[index].Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[index + 1];
+            }
+        }
+
+        return null;
+    }
+
     private static int PrintUsage()
     {
         Console.WriteLine("""
@@ -119,6 +244,10 @@ public static class BootstrapCommands
               nwos-bootstrap shell-status    Zeigt, ob NWOS als Windows-Shell aktiv ist
               nwos-bootstrap register-shell  Registriert NWOS als Windows-Shell (mit Bestätigung)
               nwos-bootstrap restore-shell   Stellt explorer.exe als Shell wieder her
+              nwos-bootstrap list-backups    Listet Emergency-Backups und deren Integrität
+              nwos-bootstrap emergency-recover [--install-dir PATH] [--data-dir PATH] [--backup-id ID] [--no-restart] [--no-stop]
+                                             Unabhängiger Wiederherstellungsstart ohne Cardinal/Marc:
+                                             stellt die letzte intakte Sicherung wieder her und startet NWOS neu
             """);
         return 0;
     }

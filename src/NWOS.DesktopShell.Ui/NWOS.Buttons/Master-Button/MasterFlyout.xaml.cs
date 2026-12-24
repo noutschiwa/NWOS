@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using NWOS.Core;
 
 namespace NWOS.DesktopShell.Ui.Button;
 
@@ -24,15 +25,19 @@ public partial class MasterFlyout : UserControl
 {
     private const string AdminAccessCode = "135798642";
     private const double MenuWidth = 560;
-    private const double SettingsPanelWidth = 370;
+    private const double SettingsPanelWidth = 480;
     private const double MenuHeightLimit = 760;
     private const double ScreenMargin = 12;
 
     private readonly ObservableCollection<ConsoleEntry> _consoleMessages = new();
+    private readonly ObservableCollection<ChatCommandInfo> _commandSuggestions = new();
     private bool _consoleInitialized;
+    private bool _suppressCommandSuggestions;
     private bool _settingsPanelOpen;
     private bool _updateInProgress;
+    private bool _emergencyBackupInProgress;
     private string? _activeChatTarget;
+    private string? _pendingSafeFeatureId;
 
     public event Action<string>? SearchRequested;
     public event Action? EngineConnectRequested;
@@ -68,10 +73,18 @@ public partial class MasterFlyout : UserControl
     {
         InitializeComponent();
         CardinalConsoleMessagesControl.ItemsSource = _consoleMessages;
+        CommandSuggestionList.ItemsSource = _commandSuggestions;
         NwosSettingsPanel.ConfigurationChanged += ApplyFlyoutSettings;
         NwosSettingsPanel.BackRequested += (_, _) => HideSettingsPanel();
         NwosSettingsPanel.BoxAppearanceChanged += () => BoxAppearanceChanged?.Invoke();
         NwosSettingsPanel.WidgetsChanged += () => WidgetsChanged?.Invoke();
+        NwosUpdateService.VersionUpdated += OnVersionUpdated;
+        LocalVersionTextBlock.Text = $"Lokale Version: {NwosUpdateService.ReadLocalVersion()}";
+    }
+
+    private void OnVersionUpdated(NwosVersion version)
+    {
+        LocalVersionTextBlock.Text = $"Lokale Version: {version}";
     }
 
     private void MasterToggleButton_Click(object sender, RoutedEventArgs e)
@@ -287,6 +300,7 @@ public partial class MasterFlyout : UserControl
 
     private void HideConsole()
     {
+        CommandSuggestionPanel.Visibility = Visibility.Collapsed;
         CardinalAdminConsolePanel.Visibility = Visibility.Collapsed;
         PinnedActionsPanel.Visibility = Visibility.Visible;
         RefreshMenuLayout();
@@ -325,6 +339,19 @@ public partial class MasterFlyout : UserControl
         RefreshMenuLayout();
         if (string.IsNullOrWhiteSpace(input))
         {
+            return;
+        }
+
+        var trimmedInput = input.Trim();
+        if (string.Equals(trimmedInput, "/help", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmedInput, "help", StringComparison.OrdinalIgnoreCase))
+        {
+            AddConsoleMessage(
+                "Konsole",
+                "Verfügbare Befehle:" + Environment.NewLine +
+                string.Join(
+                    Environment.NewLine,
+                    ChatCommandCatalog.AdminConsoleCommands.Select(command => $"{command.Command} – {command.Description}")));
             return;
         }
 
@@ -393,6 +420,8 @@ public partial class MasterFlyout : UserControl
         var command = input.TrimStart();
         return command.Equals("/workspace", StringComparison.OrdinalIgnoreCase)
             || command.StartsWith("/workspace ", StringComparison.OrdinalIgnoreCase)
+            || command.Equals("/safe", StringComparison.OrdinalIgnoreCase)
+            || command.StartsWith("/safe ", StringComparison.OrdinalIgnoreCase)
             || command.StartsWith("/review ", StringComparison.OrdinalIgnoreCase)
             || command.StartsWith("/abbrechen ", StringComparison.OrdinalIgnoreCase);
     }
@@ -400,8 +429,258 @@ public partial class MasterFlyout : UserControl
     public void AddConsoleMessage(string sender, string message)
     {
         EnsureConsoleInitialized();
-        _consoleMessages.Add(new ConsoleEntry(sender, message));
+        var displayMessage = CaptureSafeWorkspacePublication(message);
+        _consoleMessages.Add(new ConsoleEntry(sender, displayMessage));
         CardinalConsoleScrollViewer.ScrollToEnd();
+    }
+
+    private string CaptureSafeWorkspacePublication(string message)
+    {
+        const string prefix = "[[SAFE-TEST:";
+        var start = message.IndexOf(prefix, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return message;
+        }
+
+        var end = message.IndexOf("]]", start + prefix.Length, StringComparison.Ordinal);
+        if (end < 0)
+        {
+            return message;
+        }
+
+        var payload = message[(start + prefix.Length)..end];
+        var parts = payload.Split('|', 3);
+        var featureId = parts.Length > 0 ? parts[0].Trim() : string.Empty;
+        var version = parts.Length > 1 ? parts[1].Trim() : "unbekannt";
+        var title = parts.Length > 2 ? parts[2].Trim() : featureId;
+        if (featureId.Length > 0)
+        {
+            _pendingSafeFeatureId = featureId;
+            SafeWorkspaceTestInfoTextBlock.Text = $"{title} v{version} – im Chat veröffentlicht und bereit für die isolierte Testumgebung.";
+            SafeWorkspaceTestButton.Content = "Feature im Safe Workspace testen";
+            SafeWorkspaceTestPanel.Visibility = Visibility.Visible;
+            RefreshMenuLayout();
+        }
+
+        return (message[..start] + message[(end + 2)..]).Trim();
+    }
+
+    private async void SafeWorkspaceTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_pendingSafeFeatureId) || ChatMessageRequested is null)
+        {
+            return;
+        }
+
+        var featureId = _pendingSafeFeatureId;
+        SafeWorkspaceTestButton.IsEnabled = false;
+        try
+        {
+            AddConsoleMessage("Du", $"/safe testenv {featureId}");
+            var reply = await ChatMessageRequested("Cardinal", $"/safe testenv {featureId}");
+            AddConsoleMessage("Cardinal", reply);
+        }
+        catch (Exception ex)
+        {
+            AddConsoleMessage("Safe Workspace", "Testumgebung konnte nicht gestartet werden: " + ex.Message);
+        }
+        finally
+        {
+            SafeWorkspaceTestButton.IsEnabled = true;
+        }
+    }
+
+    private async void EmergencyBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_emergencyBackupInProgress)
+        {
+            return;
+        }
+
+        var confirmation = MessageBox.Show(
+            Window.GetWindow(this),
+            "NWOS kontrolliert beenden, den letzten bestätigten funktionsfähigen Stand wiederherstellen und NWOS neu starten?\n\n" +
+            "Persönliche Benutzerdaten bleiben erhalten. Der aktuelle Stand wird vor der Wiederherstellung gesichert (Quarantäne), " +
+            "und eine beschädigte Sicherung wird niemals überschrieben.",
+            "Emergency Backup Load",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _emergencyBackupInProgress = true;
+        EmergencyBackupButton.IsEnabled = false;
+        ShowUpdateStatus("Emergency Backup Load: Beende NWOS kontrolliert und prüfe Sicherungen ...", isError: false);
+        MasterPopup.IsOpen = false;
+        try
+        {
+            var report = await Task.Run(() =>
+            {
+                var service = new NWOS.SafeWorkspace.EmergencyBackupService();
+                return service.RestoreLastKnownGood(stopProcesses: true);
+            });
+
+            if (!report.Success)
+            {
+                ShowUpdateStatus("Emergency Backup Load fehlgeschlagen: " + report.Message, isError: true);
+                MessageBox.Show(
+                    Window.GetWindow(this),
+                    "Emergency Backup Load fehlgeschlagen.\n\n" + report.Message,
+                    "Emergency Backup Load",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            var applicationDirectory = report.ApplicationDirectory;
+            var bootstrap = System.IO.Path.Combine(applicationDirectory, "NWOS.Bootstrap.Windows.exe");
+            if (System.IO.File.Exists(bootstrap))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = bootstrap,
+                    Arguments = "run",
+                    WorkingDirectory = applicationDirectory,
+                    UseShellExecute = true,
+                });
+            }
+
+            MessageBox.Show(
+                Window.GetWindow(this),
+                "Wiederherstellung erfolgreich.\n\n" + report.Message + "\n\nBericht: " + report.ReportId,
+                "Emergency Backup Load",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            ShowUpdateStatus("Emergency Backup Load fehlgeschlagen: " + ex.Message, isError: true);
+            MessageBox.Show(
+                Window.GetWindow(this),
+                "Emergency Backup Load fehlgeschlagen.\n\n" + ex.Message,
+                "Emergency Backup Load",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _emergencyBackupInProgress = false;
+            EmergencyBackupButton.IsEnabled = true;
+        }
+    }
+
+    private void CardinalCommandInputBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateCommandSuggestions();
+    }
+
+    private void UpdateCommandSuggestions()
+    {
+        if (_suppressCommandSuggestions || CommandSuggestionPanel is null || CommandSuggestionList is null)
+        {
+            return;
+        }
+
+        var matches = ChatCommandCatalog.Filter(
+            ChatCommandCatalog.AdminConsoleCommands,
+            CardinalCommandInputBox.Text);
+        _commandSuggestions.Clear();
+        foreach (var match in matches)
+        {
+            _commandSuggestions.Add(match);
+        }
+
+        if (_commandSuggestions.Count == 0)
+        {
+            CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        CommandSuggestionList.SelectedIndex = 0;
+        CommandSuggestionPanel.Visibility = Visibility.Visible;
+        RefreshMenuLayout();
+    }
+
+    private void CardinalCommandInputBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (CommandSuggestionPanel.Visibility != Visibility.Visible || _commandSuggestions.Count == 0)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Down:
+                e.Handled = true;
+                CommandSuggestionList.SelectedIndex = Math.Min(
+                    _commandSuggestions.Count - 1,
+                    CommandSuggestionList.SelectedIndex + 1);
+                CommandSuggestionList.ScrollIntoView(CommandSuggestionList.SelectedItem);
+                break;
+            case Key.Up:
+                e.Handled = true;
+                CommandSuggestionList.SelectedIndex = Math.Max(0, CommandSuggestionList.SelectedIndex - 1);
+                CommandSuggestionList.ScrollIntoView(CommandSuggestionList.SelectedItem);
+                break;
+            case Key.Escape:
+                e.Handled = true;
+                CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+                break;
+            case Key.Tab:
+                e.Handled = true;
+                InsertSelectedCommandSuggestion();
+                break;
+            case Key.Enter when !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                if (CommandSuggestionList.SelectedItem is ChatCommandInfo selected
+                    && !string.Equals(
+                        CardinalCommandInputBox.Text.Trim(),
+                        selected.Command,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Handled = true;
+                    InsertSelectedCommandSuggestion();
+                }
+
+                break;
+        }
+    }
+
+    private void CommandSuggestionList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(
+                CommandSuggestionList,
+                e.OriginalSource as DependencyObject) is ListBoxItem { DataContext: ChatCommandInfo info })
+        {
+            CommandSuggestionList.SelectedItem = info;
+            InsertSelectedCommandSuggestion();
+            e.Handled = true;
+        }
+    }
+
+    private void InsertSelectedCommandSuggestion()
+    {
+        if (CommandSuggestionList.SelectedItem is not ChatCommandInfo selected)
+        {
+            return;
+        }
+
+        _suppressCommandSuggestions = true;
+        try
+        {
+            CardinalCommandInputBox.Text = selected.Command;
+            CardinalCommandInputBox.CaretIndex = CardinalCommandInputBox.Text.Length;
+        }
+        finally
+        {
+            _suppressCommandSuggestions = false;
+        }
+
+        CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+        CardinalCommandInputBox.Focus();
     }
 
     private async void CardinalCommandInputBox_KeyDown(object sender, KeyEventArgs e)
@@ -491,18 +770,80 @@ public partial class MasterFlyout : UserControl
 
     private void ApplyFlyoutSettings(NWOS.ConfigSetup.NwosConfiguration configuration)
     {
-        var accent = configuration.MasterFlyoutAccent switch
-        {
-            "Violet" => Color.FromRgb(167, 139, 250),
-            "Green" => Color.FromRgb(74, 222, 128),
-            _ => Color.FromRgb(106, 173, 228),
-        };
+        var accentRgb = NWOS.ConfigSetup.NwosAccentColors.ParseRgb(configuration.MasterFlyoutAccent);
+        var accent = Color.FromRgb(accentRgb.Red, accentRgb.Green, accentRgb.Blue);
         var accentBrush = new SolidColorBrush(accent);
         MenuPanel.BorderBrush = accentBrush;
         SettingsPanelHost.BorderBrush = accentBrush;
         MenuBackgroundImage.Visibility = configuration.ShowMasterFlyoutBackground
             ? Visibility.Visible
             : Visibility.Collapsed;
+        ApplyMasterFlyoutBackground(configuration.MasterFlyoutBackgroundImagePath);
+        ApplyMasterButtonLogo(configuration.MasterButtonLogoImagePath);
+        ApplyMasterFlyoutLogo(configuration.MasterFlyoutLogoImagePath);
+    }
+
+    private void ApplyMasterButtonLogo(string? imagePath)
+    {
+        MasterButtonLogoImage.Source = LoadResourceBitmapOrDefault(
+            imagePath,
+            "pack://application:,,,/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Logo.webp");
+    }
+
+    private void ApplyMasterFlyoutLogo(string? imagePath)
+    {
+        FortressImage.Source = LoadResourceBitmapOrDefault(
+            imagePath,
+            "pack://application:,,,/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Flyout Festung.webp");
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage LoadResourceBitmapOrDefault(
+        string? imagePath,
+        string defaultPackUri)
+    {
+        if (!string.IsNullOrWhiteSpace(imagePath) && System.IO.File.Exists(imagePath))
+        {
+            try
+            {
+                var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                bitmap.BeginInit();
+                bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
+                bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bitmap.EndInit();
+                bitmap.Freeze();
+                return bitmap;
+            }
+            catch (Exception)
+            {
+                // Fall back to the bundled default image below.
+            }
+        }
+
+        return new System.Windows.Media.Imaging.BitmapImage(new Uri(defaultPackUri));
+    }
+
+    private void ApplyMasterFlyoutBackground(string? imagePath)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(imagePath) && System.IO.File.Exists(imagePath))
+            {
+                var bitmap = new System.Windows.Media.Imaging.BitmapImage();
+                bitmap.BeginInit();
+                bitmap.UriSource = new Uri(imagePath, UriKind.Absolute);
+                bitmap.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                bitmap.EndInit();
+                MenuBackgroundImage.Source = bitmap;
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            // Fall back to the bundled default background below.
+        }
+
+        MenuBackgroundImage.Source = new System.Windows.Media.Imaging.BitmapImage(
+            new Uri("pack://application:,,,/NWOS.DesktopShell.Ui;component/Assets/MasterButton/Hintergrund.webp"));
     }
 
     private async void Update_Click(object sender, RoutedEventArgs e)
@@ -520,6 +861,12 @@ public partial class MasterFlyout : UserControl
             ShowUpdateStatus($"Prüfe GitHub auf eine neuere Version (lokal: {localVersion}) ...", isError: false);
             using var checkTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
             var check = await NwosUpdateService.CheckForUpdateAsync(localVersion, checkTimeout.Token);
+
+            if (check.IsNewer)
+            {
+                // Neue Version ist verfügbar: Versiondateien, Master-Anzeige und Ordner sofort aktualisieren.
+                NwosUpdateService.ApplyVersionUpdate(check.RemoteVersion);
+            }
 
             var confirmationText = check.IsNewer
                 ? $"Neue NWOS-Version auf GitHub gefunden.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\nCommit: {check.RemoteCommitTitle}\n\nJetzt herunterladen, die alte Version ersetzen und installieren?"

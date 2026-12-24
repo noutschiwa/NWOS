@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\NWOS.Contracts\NWOS.Contracts.csproj" />
+    <ProjectReference Include="..\NWOS.Settings\NWOS.Settings.csproj" />
   </ItemGroup>
 
 </Project>

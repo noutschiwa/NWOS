@@ -1,21 +1,162 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="AgentSessionsTreeProjectOrder">{}</component>
+  <component name="AirSandboxBuildReloadHold">{}</component>
   <component name="AutoImportSettings">
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="0ad48334-0662-4b67-a012-7590a176a919" name="Changes" comment="" />
+    <list default="true" id="0ad48334-0662-4b67-a012-7590a176a919" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/CGUI/Bilder-NWOS/Master button/Button Logo.jpeg" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/CGUI/Bilder-NWOS/Master button/Flyout-Festung.jpeg" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/CGUI/Bilder-NWOS/Master button/Master-Background.jpeg" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.AI/OpenAiChatClient.cs" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.AI/OpenAiChatClient.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/CardinalCodingAssistantModule.cs" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/CardinalCodingAssistantModule.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/NWOS.Cardinal.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-KISysteme/NWOS.Cardinal/NWOS.Cardinal.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portability/python/install_full_desktop.py" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portability/python/install_full_desktop.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS-Portable-Desktop.exe" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS-Portable-Desktop.exe" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/NWOS.sln" beforeDir="false" afterPath="$PROJECT_DIR$/NWOS.sln" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Setup.exe" beforeDir="false" afterPath="$PROJECT_DIR$/Setup.exe" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/BootstrapCommands.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/BootstrapCommands.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/NWOS.Bootstrap.Windows.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Bootstrap.Windows/NWOS.Bootstrap.Windows.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS-Settings/NwosSettingsPanel.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS.ConfigSetup.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NWOS.ConfigSetup.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NwosConfiguration.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.ConfigSetup/NwosConfiguration.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.Core/CardinalClient.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Core/CardinalClient.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/AlyaChatWindow.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/Icons/IconHelper.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/Icons/IconHelper.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/MainWindow.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.Buttons/Master-Button/MasterFlyout.xaml.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.DesktopShell.Ui.csproj" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NWOS.DesktopShell.Ui.csproj" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NwosUpdateService.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.DesktopShell.Ui/NwosUpdateService.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.Ipc/IpcServer.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Ipc/IpcServer.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/NWOS.Settings/SettingsStore.cs" beforeDir="false" afterPath="$PROJECT_DIR$/src/NWOS.Settings/SettingsStore.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/version.txt" beforeDir="false" afterPath="$PROJECT_DIR$/version.txt" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "node.js.selected.package.tslint": "(autodetect)"
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0000049987653945" />
+      <entry key="MS500" value="1.0940208039560493" />
+      <entry key="S2" value="2.294884207867116" />
+      <entry key="S5" value="4.560220844222572" />
+      <entry key="S10" value="7.2879728650270765" />
+      <entry key="S30" value="14.898642382533493" />
+      <entry key="S60" value="21.36384834780839" />
+      <entry key="M2" value="31.058476293135367" />
+      <entry key="M5" value="49.009203888057655" />
+      <entry key="M10" value="66.6599872072997" />
+      <entry key="M15" value="84.00262406246766" />
+      <entry key="M30" value="146.3509093312416" />
+      <entry key="H1" value="264.1853695727222" />
+      <entry key="H2" value="408.6789901766816" />
+      <entry key="H4" value="531.4845067265048" />
+      <entry key="D1" value="678.150964793617" />
+      <entry key="W1" value="708.7244907059884" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="0.0" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="0.0" />
+      <entry key="M5" value="0.0" />
+      <entry key="M10" value="0.0" />
+      <entry key="M15" value="0.0" />
+      <entry key="M30" value="0.0" />
+      <entry key="H1" value="0.0" />
+      <entry key="H2" value="0.0" />
+      <entry key="H4" value="0.0" />
+      <entry key="D1" value="0.0" />
+      <entry key="W1" value="0.0" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.9075237233459791" />
+      <entry key="MS500" value="1.07305939480179" />
+      <entry key="S2" value="2.2788679730470505" />
+      <entry key="S5" value="4.544741000548509" />
+      <entry key="S10" value="7.276490152765268" />
+      <entry key="S30" value="14.892882651702406" />
+      <entry key="S60" value="21.360361918109756" />
+      <entry key="M2" value="31.05632740206769" />
+      <entry key="M5" value="49.00804085370063" />
+      <entry key="M10" value="66.6592358170709" />
+      <entry key="M15" value="84.00201749275519" />
+      <entry key="M30" value="146.3504428015302" />
+      <entry key="H1" value="264.18499120779654" />
+      <entry key="H2" value="408.67871046733575" />
+      <entry key="H4" value="531.4843273994188" />
+      <entry key="D1" value="678.1509268766996" />
+      <entry key="W1" value="708.7244850472601" />
+    </decayedShown>
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 7,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3NquEaJYpZZl4R9j5TqwtkzzFlX" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;CidrDebugProfileConversion&quot;: &quot;true&quot;,
+    &quot;CidrDebugProfileConversion262&quot;: &quot;true&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.jshint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.jshint&quot;: &quot;&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;
   }
-}]]></component>
+}</component>
+  <component name="RecentsManager">
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="C:\NWOS VPT3 3.5.1.2\NWOS VPT3 3.5.1.2\CGUI\Bilder-NWOS\Master Button\Hintergrund" />
+      <recent name="C:\NWOS VPT3 3.5.1.2\NWOS VPT3 3.5.1.2\CGUI\Bilder-NWOS\Master Button\flyout Logo" />
+      <recent name="C:\NWOS VPT3 3.5.1.2\NWOS VPT3 3.5.1.2\CGUI\Bilder-NWOS\Master Button\Logo" />
+    </key>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-jdk-30f59d01ecdd-ac68fc9d2b05-intellij.indexing.shared.core-IU-263.7307.200" />
+      </set>
+    </attachedChunks>
+  </component>
   <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="0ad48334-0662-4b67-a012-7590a176a919" name="Changes" comment="" />
+      <created>1797986810192</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1797986810192</updated>
+    </task>
     <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
   </component>
 </project>

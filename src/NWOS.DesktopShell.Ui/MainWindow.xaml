@@ -6,7 +6,7 @@
         Height="45"
         WindowStyle="None"
         AllowsTransparency="True"
-        Background="#1E1E1E"
+        Background="Transparent"
         Topmost="True"
         WindowStartupLocation="Manual">
 
@@ -371,18 +371,20 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button ToolTip="{Binding FullName}"
-                                Style="{StaticResource TaskbarButtonStyle}"
-                                Width="36" Height="36" Margin="2,0"
+                        <Button Style="{StaticResource TaskbarButtonStyle}"
+                                Width="36" Height="36" Margin="2,0" Padding="0"
                                 AllowDrop="True"
                                 PreviewMouseLeftButtonDown="AppIcon_PreviewMouseLeftButtonDown"
                                 MouseMove="AppIcon_MouseMove"
+                                MouseEnter="AppIcon_MouseEnter"
+                                MouseLeave="AppIcon_MouseLeave"
                                 Drop="AppHub_Drop"
                                 Click="AppIconButton_Click">
-                            <Grid Width="32" Height="32">
-                                <!-- Echtes Programm-Icon (20x20 Pixel) -->
+                            <Grid Width="34" Height="34">
+                                <!-- Echtes Programm-Icon (füllt den gesamten Kasten) -->
                                 <Image Source="{Binding IconImage}"
-                                       Width="20" Height="20"
+                                       Width="34" Height="34"
+                                       Stretch="Uniform"
                                        RenderOptions.BitmapScalingMode="HighQuality">
                                     <Image.Style>
                                         <Style TargetType="Image">
@@ -475,16 +477,18 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button ToolTip="{Binding FullName}"
-                                Style="{StaticResource TaskbarButtonStyle}"
-                                Width="36" Height="36" Margin="2,0"
+                        <Button Style="{StaticResource TaskbarButtonStyle}"
+                                Width="36" Height="36" Margin="2,0" Padding="0"
                                 AllowDrop="True"
                                 PreviewMouseLeftButtonDown="AppIcon_PreviewMouseLeftButtonDown"
                                 MouseMove="AppIcon_MouseMove"
+                                MouseEnter="AppIcon_MouseEnter"
+                                MouseLeave="AppIcon_MouseLeave"
                                 Drop="AppHub_Drop"
                                 Click="AppIconButton_Click">
-                            <Grid Width="32" Height="32">
-                                <Image Source="{Binding IconImage}" Width="20" Height="20"
+                            <Grid Width="34" Height="34">
+                                <Image Source="{Binding IconImage}" Width="34" Height="34"
+                                       Stretch="Uniform"
                                        RenderOptions.BitmapScalingMode="HighQuality">
                                     <Image.Style>
                                         <Style TargetType="Image">

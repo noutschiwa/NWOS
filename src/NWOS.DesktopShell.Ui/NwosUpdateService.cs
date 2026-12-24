@@ -78,6 +78,7 @@ internal static class NwosUpdateService
     {
         var version = ReadLocalVersion();
         TryWriteVersionFiles(version);
+        RenameFoldersToVersion(version);
     }
 
     public static void WriteVersionFiles(NwosVersion version)
@@ -94,6 +95,19 @@ internal static class NwosUpdateService
 
             File.WriteAllText(path, text, encoding);
         }
+    }
+
+    public static event Action<NwosVersion>? VersionUpdated;
+
+    /// <summary>
+    /// Wendet eine neue Version an: schreibt die Versiondateien, benennt die
+    /// Ordner nach der neuen Version und informiert die UI über VersionUpdated.
+    /// </summary>
+    public static void ApplyVersionUpdate(NwosVersion version)
+    {
+        WriteVersionFiles(version);
+        RenameFoldersToVersion(version);
+        VersionUpdated?.Invoke(version);
     }
 
     private static void TryWriteVersionFiles(NwosVersion version)
@@ -136,6 +150,11 @@ internal static class NwosUpdateService
         }
 
         Add(Path.Combine(AppContext.BaseDirectory, VersionFileName));
+        var sourceRepositoryDirectory = ResolveSourceRepositoryDirectory();
+        if (!string.IsNullOrWhiteSpace(sourceRepositoryDirectory))
+        {
+            Add(Path.Combine(sourceRepositoryDirectory, VersionFileName));
+        }
         return paths;
     }
 
@@ -161,6 +180,81 @@ internal static class NwosUpdateService
             {
                 return current.FullName;
             }
+        }
+
+        return null;
+    }
+
+    private static void RenameFoldersToVersion(NwosVersion version)
+    {
+        var newFolderName = $"NWOS {version}";
+        foreach (var folder in new[] { ResolveInstallDirectory(), ResolveSourceRepositoryDirectory() })
+        {
+            RenameFolderToVersion(folder, newFolderName);
+        }
+    }
+
+    private static void RenameFolderToVersion(string? folder, string newFolderName)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+
+        try
+        {
+            if (string.Equals(Path.GetFileName(folder), newFolderName, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var parent = Path.GetDirectoryName(folder);
+            if (string.IsNullOrWhiteSpace(parent))
+            {
+                return;
+            }
+
+            var newPath = Path.Combine(parent, newFolderName);
+            if (Directory.Exists(newPath))
+            {
+                return;
+            }
+
+            Directory.Move(folder, newPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static string? ResolveSourceRepositoryDirectory()
+    {
+        try
+        {
+            var pathFile = Path.Combine(DataDirectory, UpdateSourceRepositoryFileName);
+            if (File.Exists(pathFile))
+            {
+                var value = File.ReadAllText(pathFile).Trim().Trim('"');
+                if (!string.IsNullOrWhiteSpace(value) && Directory.Exists(value))
+                {
+                    return value;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        var current = new DirectoryInfo(Path.GetFullPath(AppContext.BaseDirectory));
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "version.txt"))
+                || Directory.Exists(Path.Combine(current.FullName, ".git")))
+            {
+                return current.FullName;
+            }
+
+            current = current.Parent;
         }
 
         return null;

@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\NWOS.Contracts\NWOS.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\NWOS.SafeWorkspace\NWOS.SafeWorkspace.csproj" />
     <ProjectReference Include="..\NWOS.AI\NWOS.AI.csproj" />
     <ProjectReference Include="..\NWOS.Alya\NWOS.Alya.csproj" />
     <ProjectReference Include="..\NWOS.Marc\NWOS.Marc.csproj" />

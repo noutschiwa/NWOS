@@ -19,7 +19,12 @@ public sealed class NwosConfiguration
     public bool EnableMaintenance { get; set; }
     public bool EnableSystemCenter { get; set; } = true;
     public string MasterFlyoutAccent { get; set; } = "Blue";
+    public int MaxBackupCount { get; set; } = 5;
     public bool ShowMasterFlyoutBackground { get; set; } = true;
+    public string? DesktopBackgroundImagePath { get; set; }
+    public string? MasterFlyoutBackgroundImagePath { get; set; }
+    public string? MasterButtonLogoImagePath { get; set; }
+    public string? MasterFlyoutLogoImagePath { get; set; }
 
     /// <summary>
     /// Zeitfenster, in dem Wartung stattfinden darf (Abschnitt 26: "Der
@@ -39,4 +44,57 @@ public sealed class NwosConfiguration
         "nwos.systemcenter" => PermissionScope.FileSystemRead | PermissionScope.FileSystemWrite | PermissionScope.ProcessControl,
         _ => PermissionScope.None,
     };
+}
+
+/// <summary>
+/// Hilfsfunktionen für die Akzentfarbe des Master-Flyouts. Unterstützt sowohl
+/// neue Hex-Farben (z. B. "#6AADE4") als auch die alten Namen Blue/Violet/Green.
+/// </summary>
+public static class NwosAccentColors
+{
+    public const string DefaultHex = "#6AADE4";
+
+    public static string Normalize(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DefaultHex;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Equals("Blue", StringComparison.OrdinalIgnoreCase))
+        {
+            return "#6AADE4";
+        }
+
+        if (trimmed.Equals("Violet", StringComparison.OrdinalIgnoreCase))
+        {
+            return "#A78BFA";
+        }
+
+        if (trimmed.Equals("Green", StringComparison.OrdinalIgnoreCase))
+        {
+            return "#4ADE80";
+        }
+
+        if (trimmed.StartsWith('#') && trimmed.Length == 7
+            && int.TryParse(trimmed.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
+                System.Globalization.CultureInfo.InvariantCulture, out _))
+        {
+            return "#" + trimmed[1..].ToUpperInvariant();
+        }
+
+        return DefaultHex;
+    }
+
+    public static (byte Red, byte Green, byte Blue) ParseRgb(string? value)
+    {
+        var hex = Normalize(value);
+        var rgb = int.Parse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber,
+            System.Globalization.CultureInfo.InvariantCulture);
+        return ((byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
+    }
+
+    public static string ToHex(byte red, byte green, byte blue) =>
+        $"#{red:X2}{green:X2}{blue:X2}";
 }

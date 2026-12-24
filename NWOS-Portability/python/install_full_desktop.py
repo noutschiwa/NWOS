@@ -164,6 +164,25 @@ def _write_launcher(install_dir: Path, *, local_ai_model: str | None = None) -> 
     return launcher
 
 
+def _write_recovery_launcher(install_dir: Path) -> Path:
+    lines = [
+        "@echo off",
+        "setlocal",
+        'set "NWOS_ROOT=%~dp0"',
+        "echo NWOS Emergency Backup Load - unabhaengige Wiederherstellung",
+        'if exist "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe" (',
+        '  "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe" emergency-recover --install-dir "%NWOS_ROOT%" %*',
+        ") else (",
+        "  echo NWOS.Bootstrap.Windows.exe wurde nicht gefunden.",
+        ")",
+        "echo.",
+        "pause",
+    ]
+    launcher = install_dir / "NWOS-Notfallwiederherstellung.bat"
+    launcher.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
+    return launcher
+
+
 def _create_shortcuts(install_dir: Path, launcher: Path) -> None:
     launcher_path = _powershell_quote(str(launcher))
     working_directory = _powershell_quote(str(install_dir))
@@ -291,6 +310,7 @@ def install(
         pass
     _record_update_source_path()
     launcher = _write_launcher(install_dir)
+    _write_recovery_launcher(install_dir)
     _create_shortcuts(install_dir, launcher)
     (install_dir / INSTALL_MARKER).write_text(
         json.dumps(

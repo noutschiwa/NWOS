@@ -2,10 +2,12 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -77,6 +79,14 @@ namespace NWOS.DesktopShell.Ui
         private bool _iconLoaded;
         private bool _isRunning;
 
+        public void RefreshIcon()
+        {
+            _iconImage = null;
+            _iconLoaded = false;
+            OnPropertyChanged(nameof(IconImage));
+            OnPropertyChanged(nameof(HasIcon));
+        }
+
         [JsonIgnore]
         public ImageSource? IconImage
         {
@@ -141,9 +151,9 @@ namespace NWOS.DesktopShell.Ui
         private const int VkRMenu = 0xA5;
         private const uint LlkhfInjected = 0x10;
 
-        private static readonly string AppHubStoragePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "NWOS",
+        private static string AppHubStoragePath => Path.Combine(
+            Environment.GetEnvironmentVariable("NWOS_DATA_DIR")
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NWOS"),
             "apphub.json");
         private static readonly string WindowsPinnedTaskbarPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -165,6 +175,31 @@ namespace NWOS.DesktopShell.Ui
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowEnabled(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnableWindow(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr SetWindowsHookEx(
@@ -207,11 +242,15 @@ namespace NWOS.DesktopShell.Ui
         }
 
         private const int SW_RESTORE = 9;
+        private const int SW_HIDE = 0;
+        private const int SW_SHOWNA = 8;
+        private const int SW_MAXIMIZE = 3;
 
         private readonly CardinalClient _cardinal;
         private readonly DeviceProfile _deviceProfile;
         private readonly EngineConnectService _engineConnectService;
         private EngineConnectWindow? _engineConnectWindow;
+        private TestEnvironmentWindow? _testEnvironmentWindow;
         private readonly ObservableCollection<IconViewModel> _icons = new();
         private readonly ObservableCollection<BoxViewModel> _boxes = new();
         private readonly Dictionary<string, SmartBoxWindow> _boxWindows = new(StringComparer.Ordinal);
@@ -224,12 +263,24 @@ namespace NWOS.DesktopShell.Ui
         private readonly DispatcherTimer _appStateTimer = new() { Interval = TimeSpan.FromMilliseconds(1500) };
         private readonly DispatcherTimer _pinnedShortcutsTimer = new() { Interval = TimeSpan.FromSeconds(15) };
         private readonly DispatcherTimer _taskbarPointerTimer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+        private readonly DispatcherTimer _windowsTaskbarGuardTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+        private readonly DispatcherTimer _appPreviewShowTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+        private readonly DispatcherTimer _appPreviewHideTimer = new() { Interval = TimeSpan.FromMilliseconds(280) };
+        private readonly DispatcherTimer _appPreviewCheckTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+        private TaskbarThumbnailPreview? _appPreviewWindow;
+        private AppIconItem? _appPreviewItem;
+        private FrameworkElement? _appPreviewAnchor;
+        private IntPtr _appPreviewWindowHandle;
+        private bool _appPreviewPointerInsideIcon;
+        private bool _appPreviewPointerInsidePreview;
         private readonly LowLevelKeyboardProc _keyboardHookCallback;
         private IntPtr _keyboardHook;
         private int _pendingWindowsKey;
         private bool _windowsKeyPending;
         private bool _windowsKeyForwarded;
         private bool _taskbarVisible = true;
+        private bool _windowsTaskbarSuppressed;
+        private bool _windowsTaskbarRestored;
         private int _openPopupCount;
         private DateTime _lastPointerInTaskbar = DateTime.UtcNow;
         private bool _refreshingWidgets;
@@ -264,7 +315,12 @@ namespace NWOS.DesktopShell.Ui
 
             WindowStartupLocation = WindowStartupLocation.Manual;
             _taskbarPointerTimer.Tick += (_, _) => UpdateTaskbarVisibility();
+            _windowsTaskbarGuardTimer.Tick += (_, _) => SuppressWindowsTaskbar();
+            _appPreviewShowTimer.Tick += (_, _) => ShowAppPreviewForHoveredItem();
+            _appPreviewHideTimer.Tick += (_, _) => HideAppPreviewIfPointerLeft();
+            _appPreviewCheckTimer.Tick += (_, _) => CheckAppPreviewWindowStillValid();
             _pinnedShortcutsTimer.Tick += (_, _) => ImportWindowsPinnedShortcuts();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => RestoreWindowsTaskbar();
             Loaded += (_, _) =>
             {
                 ApplyDeviceProfile();
@@ -276,6 +332,13 @@ namespace NWOS.DesktopShell.Ui
                     Debug.WriteLine($"Windows-Tasten-Hook konnte nicht eingerichtet werden: {Marshal.GetLastWin32Error()}");
                 }
 
+                // Normale Windows-Taskleiste während der gesamten NWOS-Laufzeit vollständig deaktivieren
+                _windowsTaskbarSuppressed = true;
+                _windowsTaskbarRestored = false;
+                SuppressWindowsTaskbar();
+                _windowsTaskbarGuardTimer.Start();
+                ApplyDeviceProfile();
+
                 _taskbarPointerTimer.Start();
                 _pinnedShortcutsTimer.Start();
                 _ = _engineConnectService.InitializeAsync();
@@ -284,7 +347,17 @@ namespace NWOS.DesktopShell.Ui
             {
                 SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
                 _taskbarPointerTimer.Stop();
+                _windowsTaskbarGuardTimer.Stop();
+                _appPreviewShowTimer.Stop();
+                _appPreviewHideTimer.Stop();
+                _appPreviewCheckTimer.Stop();
+                if (_appPreviewWindow is not null)
+                {
+                    _appPreviewWindow.Close();
+                    _appPreviewWindow = null;
+                }
                 _pinnedShortcutsTimer.Stop();
+                RestoreWindowsTaskbar();
                 _engineConnectWindow?.Close();
                 _engineConnectWindow = null;
                 _ = _engineConnectService.DisposeAsync();
@@ -302,7 +375,7 @@ namespace NWOS.DesktopShell.Ui
 
             // App-Hub Standard-Icons laden und Prozess-Überwachung starten
             InitializeAppHub();
-            AppIcons.CollectionChanged += (_, _) => RefreshAppHubHalves();
+            AppIcons.CollectionChanged += OnAppIconsCollectionChanged;
             CenterMasterFlyout.SearchRequested += query =>
             {
                 SearchBox.Text = query;
@@ -347,7 +420,32 @@ namespace NWOS.DesktopShell.Ui
                 else if (_widgets.Count > 0) _widgetRefreshTimer.Start();
             };
 
-            Loaded += async (_, _) => await InitializeAsync();
+            Loaded += async (_, _) =>
+            {
+                await InitializeAsync();
+                ShowTestEnvironmentWindowIfNeeded();
+            };
+        }
+
+        private void ShowTestEnvironmentWindowIfNeeded()
+        {
+            if (!string.Equals(Environment.GetEnvironmentVariable("NWOS_TEST_ENV"), "1", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var featureId = Environment.GetEnvironmentVariable("NWOS_TEST_FEATURE_ID") ?? string.Empty;
+            var featureVersion = Environment.GetEnvironmentVariable("NWOS_TEST_FEATURE_VERSION") ?? "unbekannt";
+            var featureTitle = Environment.GetEnvironmentVariable("NWOS_TEST_FEATURE_TITLE") ?? featureId;
+            if (_testEnvironmentWindow is { IsLoaded: true })
+            {
+                _testEnvironmentWindow.Activate();
+                return;
+            }
+
+            _testEnvironmentWindow = new TestEnvironmentWindow(_cardinal, featureId, featureVersion, featureTitle);
+            _testEnvironmentWindow.Closed += (_, _) => _testEnvironmentWindow = null;
+            _testEnvironmentWindow.Show();
         }
 
         private void ShowEngineConnectWindow()
@@ -363,8 +461,79 @@ namespace NWOS.DesktopShell.Ui
             _engineConnectWindow.Show();
         }
 
-        private static Rect GetTaskbarWorkArea()
+        private static bool IsWindowsTaskbarWindow(IntPtr hWnd)
         {
+            var className = new StringBuilder(64);
+            if (GetClassName(hWnd, className, className.Capacity) == 0)
+                return false;
+
+            var name = className.ToString();
+            return name.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void SuppressWindowsTaskbar()
+        {
+            if (!_windowsTaskbarSuppressed || _windowsTaskbarRestored)
+                return;
+
+            EnumWindows((hWnd, _) =>
+            {
+                if (!IsWindowsTaskbarWindow(hWnd))
+                    return true;
+
+                if (IsWindowVisible(hWnd))
+                {
+                    ShowWindow(hWnd, SW_HIDE);
+                }
+
+                if (IsWindowEnabled(hWnd))
+                {
+                    EnableWindow(hWnd, false);
+                }
+
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        private void RestoreWindowsTaskbar()
+        {
+            if (_windowsTaskbarRestored)
+                return;
+
+            _windowsTaskbarRestored = true;
+            _windowsTaskbarSuppressed = false;
+
+            try
+            {
+                EnumWindows((hWnd, _) =>
+                {
+                    if (!IsWindowsTaskbarWindow(hWnd))
+                        return true;
+
+                    EnableWindow(hWnd, true);
+                    ShowWindow(hWnd, SW_SHOWNA);
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch
+            {
+                // Beim Beenden keine Ausnahme mehr auslösen
+            }
+        }
+
+        private Rect GetTaskbarWorkArea()
+        {
+            // Während die Windows-Taskleiste deaktiviert ist, steht der komplette Bildschirm zur Verfügung
+            if (_windowsTaskbarSuppressed)
+            {
+                return new Rect(
+                    0,
+                    0,
+                    SystemParameters.PrimaryScreenWidth,
+                    SystemParameters.PrimaryScreenHeight);
+            }
+
             var workArea = SystemParameters.WorkArea;
             if (workArea.Width > 0 && workArea.Height > 0)
             {
@@ -503,7 +672,7 @@ namespace NWOS.DesktopShell.Ui
 
         private void UpdateTaskbarVisibility()
         {
-            if (_openPopupCount > 0)
+            if (_openPopupCount > 0 || _appPreviewWindow?.IsVisible == true)
             {
                 _lastPointerInTaskbar = DateTime.UtcNow;
                 SetTaskbarVisible(true);
@@ -746,6 +915,294 @@ namespace NWOS.DesktopShell.Ui
 
         #region App-Hub Initialisierung, Persistenz & Prozess-Tracking
 
+        private bool _deduplicatingAppIcons;
+        private static readonly Dictionary<string, string?> ShortcutTargetCache = new(StringComparer.OrdinalIgnoreCase);
+
+        private static string? TryResolveShortcutTarget(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            lock (ShortcutTargetCache)
+            {
+                if (ShortcutTargetCache.TryGetValue(path, out var cached))
+                {
+                    return cached;
+                }
+            }
+
+            string? target = null;
+            try
+            {
+                var shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType is not null)
+                {
+                    dynamic shell = Activator.CreateInstance(shellType)!;
+                    dynamic shortcut = shell.CreateShortcut(path);
+                    string resolved = shortcut.TargetPath;
+                    if (!string.IsNullOrWhiteSpace(resolved))
+                    {
+                        target = resolved;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                target = null;
+            }
+
+            lock (ShortcutTargetCache)
+            {
+                ShortcutTargetCache[path] = target;
+            }
+            return target;
+        }
+
+        private static string GetAppKey(string? executablePath, string? fullName)
+        {
+            var normalizedPath = (executablePath ?? string.Empty).Trim().Trim('"');
+            var resolved = TryResolveShortcutTarget(normalizedPath) ?? normalizedPath;
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                try
+                {
+                    var fileName = Path.GetFileName(resolved);
+                    if (!string.IsNullOrWhiteSpace(fileName))
+                    {
+                        return fileName.ToLowerInvariant();
+                    }
+                }
+                catch (ArgumentException)
+                {
+                }
+            }
+
+            return (fullName ?? string.Empty).Trim().ToLowerInvariant();
+        }
+
+        private static bool AreSameApp(string? pathA, string? nameA, string? pathB, string? nameB)
+        {
+            var keyA = GetAppKey(pathA, nameA);
+            var keyB = GetAppKey(pathB, nameB);
+            if (keyA.Length > 0 && string.Equals(keyA, keyB, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var trimmedNameA = (nameA ?? string.Empty).Trim();
+            var trimmedNameB = (nameB ?? string.Empty).Trim();
+            return trimmedNameA.Length > 0
+                && string.Equals(trimmedNameA, trimmedNameB, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool ContainsAppIcon(string executablePath, string? fullName) =>
+            AppIcons.Any(existing => AreSameApp(existing.ExecutablePath, existing.FullName, executablePath, fullName));
+
+        private bool RemoveDuplicateAppIcons()
+        {
+            if (AppIcons.Count < 2)
+            {
+                return false;
+            }
+
+            var unique = new List<AppIconItem>(AppIcons.Count);
+            var duplicates = new List<AppIconItem>();
+            foreach (var item in AppIcons)
+            {
+                var isDuplicate = unique.Any(existing =>
+                    AreSameApp(existing.ExecutablePath, existing.FullName, item.ExecutablePath, item.FullName));
+                if (isDuplicate)
+                {
+                    duplicates.Add(item);
+                }
+                else
+                {
+                    unique.Add(item);
+                }
+            }
+
+            if (duplicates.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (var duplicate in duplicates)
+            {
+                AppIcons.Remove(duplicate);
+            }
+            return true;
+        }
+
+        private void OnAppIconsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (!_deduplicatingAppIcons && e.Action == NotifyCollectionChangedAction.Add)
+            {
+                _deduplicatingAppIcons = true;
+                try
+                {
+                    if (RemoveDuplicateAppIcons())
+                    {
+                        SaveAppHubState();
+                    }
+                }
+                finally
+                {
+                    _deduplicatingAppIcons = false;
+                }
+            }
+            RefreshAppHubHalves();
+        }
+
+        private static readonly string[] ShortcutSearchRoots =
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+        };
+
+        private static string? FindShortcutInKnownLocations(string shortcutPath)
+        {
+            var fileName = Path.GetFileName(shortcutPath);
+            if (string.IsNullOrWhiteSpace(fileName)
+                || !fileName.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            foreach (var root in ShortcutSearchRoots)
+            {
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+                    continue;
+
+                try
+                {
+                    var match = Directory.EnumerateFiles(root, fileName, SearchOption.AllDirectories)
+                        .FirstOrDefault();
+                    if (match is not null)
+                        return match;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return null;
+        }
+
+        private static bool TryRepairAppIconPath(AppIconItem item)
+        {
+            var path = (item.ExecutablePath ?? string.Empty).Trim().Trim('"');
+            if (path.Length == 0 || File.Exists(path) || Directory.Exists(path))
+                return false;
+
+            if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var found = FindShortcutInKnownLocations(path);
+            if (found is null)
+                return false;
+
+            item.ExecutablePath = found;
+            item.RefreshIcon();
+            return true;
+        }
+
+        private static string GetProcessNameForPath(string executablePath)
+        {
+            var path = (executablePath ?? string.Empty).Trim().Trim('"');
+            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                var target = TryResolveShortcutTarget(path);
+                if (!string.IsNullOrWhiteSpace(target))
+                {
+                    path = target;
+                }
+            }
+
+            return Path.GetFileNameWithoutExtension(path);
+        }
+
+        private void StartAppItem(AppIconItem item)
+        {
+            if (TryRepairAppIconPath(item))
+            {
+                SaveAppHubState();
+            }
+
+            StartAppPath(item.ExecutablePath);
+        }
+
+        private static void StartAppPath(string targetPath)
+        {
+            var path = (targetPath ?? string.Empty).Trim().Trim('"');
+            if (path.Length == 0)
+                throw new ArgumentException("Kein Startpfad vorhanden.", nameof(targetPath));
+
+            // Fehlende Verknüpfung (z. B. alter Desktop-Pfad) in den bekannten Ordnern suchen
+            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && !File.Exists(path))
+            {
+                var found = FindShortcutInKnownLocations(path);
+                if (found is not null)
+                {
+                    path = found;
+                }
+            }
+
+            if (Path.IsPathRooted(path) && !File.Exists(path) && !Directory.Exists(path))
+            {
+                throw new FileNotFoundException(
+                    $"Die Datei oder Verknüpfung wurde nicht gefunden: {path}",
+                    path);
+            }
+
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = path,
+                    UseShellExecute = true
+                };
+
+                if (File.Exists(path))
+                {
+                    string? dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrWhiteSpace(dir))
+                        psi.WorkingDirectory = dir;
+                }
+
+                Process.Start(psi);
+            }
+            catch
+            {
+                // Falls die Verknüpfung nicht über die Shell startet, direkt das Ziel starten
+                if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                {
+                    var target = TryResolveShortcutTarget(path);
+                    if (!string.IsNullOrWhiteSpace(target) && File.Exists(target))
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = target,
+                            WorkingDirectory = Path.GetDirectoryName(target) ?? string.Empty,
+                            UseShellExecute = true
+                        });
+                        return;
+                    }
+                }
+
+                // Fallback über explorer.exe (löst UWP-/Shell-Links zuverlässig wie ein Doppelklick auf dem Desktop)
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{path}\"",
+                    UseShellExecute = true
+                });
+            }
+        }
+
         private void PinSearchResultToAppHub_Click(object sender, RoutedEventArgs e)
                 {
                     SearchResultItem? item = null;
@@ -770,9 +1227,7 @@ namespace NWOS.DesktopShell.Ui
                         return;
                     }
 
-                    bool alreadyPinned = AppIcons.Any(a =>
-                        a.ExecutablePath.Equals(item.TargetPath, StringComparison.OrdinalIgnoreCase) ||
-                        a.FullName.Equals(item.Title, StringComparison.OrdinalIgnoreCase));
+                    bool alreadyPinned = ContainsAppIcon(item.TargetPath, item.Title);
 
                     if (alreadyPinned)
                     {
@@ -836,9 +1291,7 @@ namespace NWOS.DesktopShell.Ui
                 {
                     var appName = Path.GetFileNameWithoutExtension(shortcutPath);
                     if (string.IsNullOrWhiteSpace(appName)
-                        || AppIcons.Any(app =>
-                            app.ExecutablePath.Equals(shortcutPath, StringComparison.OrdinalIgnoreCase)
-                            || app.FullName.Equals(appName, StringComparison.OrdinalIgnoreCase)))
+                        || ContainsAppIcon(shortcutPath, appName))
                     {
                         continue;
                     }
@@ -910,10 +1363,34 @@ namespace NWOS.DesktopShell.Ui
 
                 if (savedItems != null && savedItems.Count > 0)
                 {
-                    AppIcons.Clear();
-                    foreach (var item in savedItems)
+                    var removedDuplicates = false;
+                    var repairedPaths = false;
+                    _deduplicatingAppIcons = true;
+                    try
                     {
-                        AppIcons.Add(item);
+                        AppIcons.Clear();
+                        foreach (var item in savedItems)
+                        {
+                            if (TryRepairAppIconPath(item))
+                            {
+                                repairedPaths = true;
+                            }
+                            if (ContainsAppIcon(item.ExecutablePath, item.FullName))
+                            {
+                                removedDuplicates = true;
+                                continue;
+                            }
+                            AppIcons.Add(item);
+                        }
+                    }
+                    finally
+                    {
+                        _deduplicatingAppIcons = false;
+                    }
+
+                    if (removedDuplicates || repairedPaths)
+                    {
+                        SaveAppHubState();
                     }
                     return true;
                 }
@@ -945,7 +1422,7 @@ namespace NWOS.DesktopShell.Ui
 
                 foreach (var item in AppIcons)
                 {
-                    string processName = Path.GetFileNameWithoutExtension(item.ExecutablePath);
+                    string processName = GetProcessNameForPath(item.ExecutablePath);
                     if (string.IsNullOrWhiteSpace(processName))
                     {
                         item.IsRunning = false;
@@ -973,7 +1450,7 @@ namespace NWOS.DesktopShell.Ui
 
         private bool TryBringProcessToFront(string executablePath)
         {
-            string processName = Path.GetFileNameWithoutExtension(executablePath);
+            string processName = GetProcessNameForPath(executablePath);
             if (string.IsNullOrWhiteSpace(processName))
                 return false;
 
@@ -1144,33 +1621,7 @@ namespace NWOS.DesktopShell.Ui
 
         private static void StartShortcutOrTarget(string targetPath)
         {
-            try
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = targetPath,
-                    UseShellExecute = true
-                };
-
-                if (File.Exists(targetPath))
-                {
-                    string? dir = Path.GetDirectoryName(targetPath);
-                    if (!string.IsNullOrWhiteSpace(dir))
-                        psi.WorkingDirectory = dir;
-                }
-
-                Process.Start(psi);
-            }
-            catch
-            {
-                // Fallback über explorer.exe (löst UWP-/Shell-Links zuverlässig wie ein Doppelklick auf dem Desktop)
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "explorer.exe",
-                    Arguments = $"\"{targetPath}\"",
-                    UseShellExecute = true
-                });
-            }
+            StartAppPath(targetPath);
         }
 
         private static List<SearchResultItem> LoadStartMenuShortcuts()
@@ -1859,7 +2310,7 @@ namespace NWOS.DesktopShell.Ui
                     {
                         try
                         {
-                            Process.Start(new ProcessStartInfo { FileName = item.ExecutablePath, UseShellExecute = true });
+                            StartAppItem(item);
                             UpdateRunningAppsState();
                         }
                         catch (Exception ex)
@@ -1874,34 +2325,231 @@ namespace NWOS.DesktopShell.Ui
                 {
                     if (sender is MenuItem menuItem && menuItem.DataContext is AppIconItem item)
                     {
-                        string processName = Path.GetFileNameWithoutExtension(item.ExecutablePath);
-                        if (string.IsNullOrWhiteSpace(processName)) return;
-
-                        var processes = Process.GetProcessesByName(processName);
-                        try
-                        {
-                            foreach (var p in processes)
-                            {
-                                if (processName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    if (p.MainWindowHandle != IntPtr.Zero && !string.IsNullOrWhiteSpace(p.MainWindowTitle))
-                                        p.CloseMainWindow();
-                                    continue;
-                                }
-                                if (!p.CloseMainWindow()) p.Kill();
-                            }
-                            UpdateRunningAppsState();
-                        }
-                        catch (Exception ex)
-                        {
-                            MessageBox.Show($"'{item.FullName}' konnte nicht beendet werden: {ex.Message}",
-                                "NWOS App-Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        }
-                        finally
-                        {
-                            foreach (var p in processes) p.Dispose();
-                        }
+                        CloseAppItem(item);
                     }
+                }
+
+        private void CloseAppItem(AppIconItem item)
+        {
+            string processName = GetProcessNameForPath(item.ExecutablePath);
+            if (string.IsNullOrWhiteSpace(processName)) return;
+
+            var processes = Process.GetProcessesByName(processName);
+            try
+            {
+                foreach (var p in processes)
+                {
+                    if (processName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (p.MainWindowHandle != IntPtr.Zero && !string.IsNullOrWhiteSpace(p.MainWindowTitle))
+                            p.CloseMainWindow();
+                        continue;
+                    }
+                    if (!p.CloseMainWindow()) p.Kill();
+                }
+                UpdateRunningAppsState();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"'{item.FullName}' konnte nicht beendet werden: {ex.Message}",
+                    "NWOS App-Hub", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                foreach (var p in processes) p.Dispose();
+            }
+        }
+
+        private static IntPtr FindMainWindowHandleForApp(AppIconItem item)
+        {
+            var processName = GetProcessNameForPath(item.ExecutablePath);
+            if (string.IsNullOrWhiteSpace(processName))
+                return IntPtr.Zero;
+
+            var processes = Process.GetProcessesByName(processName);
+            try
+            {
+                IntPtr fallback = IntPtr.Zero;
+                foreach (var process in processes)
+                {
+                    IntPtr handle;
+                    string title;
+                    try
+                    {
+                        handle = process.MainWindowHandle;
+                        title = process.MainWindowTitle;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        continue;
+                    }
+
+                    if (handle == IntPtr.Zero)
+                        continue;
+
+                    if (processName.Equals("explorer", StringComparison.OrdinalIgnoreCase)
+                        && string.IsNullOrWhiteSpace(title))
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(title))
+                        return handle;
+
+                    if (fallback == IntPtr.Zero)
+                        fallback = handle;
+                }
+
+                return fallback;
+            }
+            finally
+            {
+                foreach (var process in processes)
+                    process.Dispose();
+            }
+        }
+
+        private TaskbarThumbnailPreview EnsureAppPreviewWindow()
+        {
+            if (_appPreviewWindow is not null)
+                return _appPreviewWindow;
+
+            var preview = new TaskbarThumbnailPreview();
+            preview.CloseRequested += () =>
+            {
+                var item = _appPreviewItem;
+                HideAppPreview();
+                if (item is not null)
+                {
+                    CloseAppItem(item);
+                }
+            };
+            preview.MaximizeRequested += MaximizeAppFromPreview;
+            preview.PointerEnteredPreview += () =>
+            {
+                _appPreviewPointerInsidePreview = true;
+                _appPreviewHideTimer.Stop();
+            };
+            preview.PointerLeftPreview += () =>
+            {
+                _appPreviewPointerInsidePreview = false;
+                _appPreviewHideTimer.Stop();
+                _appPreviewHideTimer.Start();
+            };
+
+            _appPreviewWindow = preview;
+            return preview;
+        }
+
+        private void ShowAppPreviewForHoveredItem()
+        {
+            _appPreviewShowTimer.Stop();
+
+            var item = _appPreviewItem;
+            var anchor = _appPreviewAnchor;
+            var hwnd = _appPreviewWindowHandle;
+            if (item is null || anchor is null || hwnd == IntPtr.Zero || !IsWindow(hwnd))
+                return;
+
+            if (!_appPreviewPointerInsideIcon && !_appPreviewPointerInsidePreview)
+                return;
+
+            var preview = EnsureAppPreviewWindow();
+
+            var anchorPoint = anchor.TranslatePoint(new Point(anchor.ActualWidth / 2, 0), this);
+            double anchorScreenX = Left + anchorPoint.X;
+            double anchorScreenY = Top + anchorPoint.Y;
+            double previewWidth = preview.Width;
+            double previewHeight = preview.Height;
+            var workArea = GetTaskbarWorkArea();
+
+            double left = anchorScreenX - previewWidth / 2;
+            left = Math.Max(workArea.Left + 8, Math.Min(left, workArea.Right - previewWidth - 8));
+
+            double top = anchorScreenY - previewHeight - 8;
+            if (top < workArea.Top + 8)
+                top = workArea.Top + 8;
+
+            preview.ShowForWindow(hwnd, item.FullName, left, top);
+            _appPreviewCheckTimer.Start();
+        }
+
+        private void HideAppPreviewIfPointerLeft()
+        {
+            if (_appPreviewPointerInsideIcon || _appPreviewPointerInsidePreview)
+                return;
+
+            HideAppPreview();
+        }
+
+        private void CheckAppPreviewWindowStillValid()
+        {
+            if (_appPreviewWindow is not { IsVisible: true })
+            {
+                _appPreviewCheckTimer.Stop();
+                return;
+            }
+
+            if (_appPreviewWindowHandle == IntPtr.Zero || !IsWindow(_appPreviewWindowHandle))
+            {
+                HideAppPreview();
+            }
+        }
+
+        private void HideAppPreview()
+        {
+            _appPreviewShowTimer.Stop();
+            _appPreviewHideTimer.Stop();
+            _appPreviewCheckTimer.Stop();
+            _appPreviewPointerInsideIcon = false;
+            _appPreviewPointerInsidePreview = false;
+            _appPreviewItem = null;
+            _appPreviewAnchor = null;
+            _appPreviewWindowHandle = IntPtr.Zero;
+            _appPreviewWindow?.HidePreview();
+        }
+
+        private void MaximizeAppFromPreview()
+        {
+            var hwnd = _appPreviewWindow?.SourceWindowHandle ?? IntPtr.Zero;
+            if (hwnd == IntPtr.Zero)
+                hwnd = _appPreviewWindowHandle;
+
+            HideAppPreview();
+
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd))
+                return;
+
+            ShowWindow(hwnd, SW_MAXIMIZE);
+            SetForegroundWindow(hwnd);
+            UpdateRunningAppsState();
+        }
+
+                private void AppIcon_MouseEnter(object sender, MouseEventArgs e)
+                {
+                    if (sender is not FrameworkElement element || element.DataContext is not AppIconItem item)
+                        return;
+
+                    var windowHandle = FindMainWindowHandleForApp(item);
+                    if (windowHandle == IntPtr.Zero)
+                        return;
+
+                    _appPreviewItem = item;
+                    _appPreviewAnchor = element;
+                    _appPreviewWindowHandle = windowHandle;
+                    _appPreviewPointerInsideIcon = true;
+                    _appPreviewPointerInsidePreview = false;
+                    _appPreviewHideTimer.Stop();
+                    _appPreviewShowTimer.Stop();
+                    _appPreviewShowTimer.Start();
+                }
+
+                private void AppIcon_MouseLeave(object sender, MouseEventArgs e)
+                {
+                    _appPreviewPointerInsideIcon = false;
+                    _appPreviewShowTimer.Stop();
+                    _appPreviewHideTimer.Stop();
+                    _appPreviewHideTimer.Start();
                 }
 
                 private void AppIcon_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1972,11 +2620,11 @@ namespace NWOS.DesktopShell.Ui
                         bool changed = false;
                         foreach (string filePath in droppedFiles)
                         {
-                            if (AppIcons.Any(a => a.ExecutablePath.Equals(filePath, StringComparison.OrdinalIgnoreCase)))
-                                continue;
-
                             string fileName = Path.GetFileNameWithoutExtension(filePath);
                             if (string.IsNullOrWhiteSpace(fileName)) fileName = filePath;
+                            if (ContainsAppIcon(filePath, fileName))
+                                continue;
+
                             string shortLabel = fileName.Length >= 2 ? fileName[..2].ToUpperInvariant() : fileName.ToUpperInvariant();
 
                             AppIcons.Insert(insertIndex, new AppIconItem
@@ -2004,7 +2652,7 @@ namespace NWOS.DesktopShell.Ui
 
                         try
                         {
-                            Process.Start(new ProcessStartInfo { FileName = item.ExecutablePath, UseShellExecute = true });
+                            StartAppItem(item);
                             UpdateRunningAppsState();
                         }
                         catch (Exception ex)

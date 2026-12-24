@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using NWOS.Contracts;
 
@@ -21,9 +22,11 @@ public partial class AlyaChatWindow : Window
     private readonly CardinalClient _cardinal;
     private readonly AiConversationMemory _memory;
     private readonly ObservableCollection<ConversationLine> _lines = new();
+    private readonly ObservableCollection<ChatCommandInfo> _commandSuggestions = new();
     private string _mode = AiConversationMemory.AlyaMode;
     private bool _sending;
     private bool _localAiStatusChecked;
+    private bool _suppressCommandSuggestions;
 
     public AlyaChatWindow(CardinalClient cardinal)
     {
@@ -31,6 +34,7 @@ public partial class AlyaChatWindow : Window
         _cardinal = cardinal ?? throw new ArgumentNullException(nameof(cardinal));
         _memory = new AiConversationMemory();
         ConversationItemsControl.ItemsSource = _lines;
+        CommandSuggestionList.ItemsSource = _commandSuggestions;
         LoadMode(_mode);
     }
 
@@ -88,6 +92,7 @@ public partial class AlyaChatWindow : Window
         AlyaModeButton.Background = mode == AiConversationMemory.AlyaMode ? System.Windows.Media.Brushes.SteelBlue : BrushForInactiveMode();
         MarcModeButton.Background = mode == AiConversationMemory.MarcMode ? System.Windows.Media.Brushes.SteelBlue : BrushForInactiveMode();
         AlyaMarcModeButton.Background = mode == AiConversationMemory.JointMode ? System.Windows.Media.Brushes.SteelBlue : BrushForInactiveMode();
+        UpdateCommandSuggestions();
     }
 
     private static System.Windows.Media.Brush BrushForInactiveMode() =>
@@ -117,6 +122,123 @@ public partial class AlyaChatWindow : Window
 
     private async void SendButton_Click(object sender, RoutedEventArgs e) => await SendMessageAsync();
 
+    private void ChatInputTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateCommandSuggestions();
+    }
+
+    private void UpdateCommandSuggestions()
+    {
+        if (_suppressCommandSuggestions || CommandSuggestionPanel is null || CommandSuggestionList is null)
+        {
+            return;
+        }
+
+        var isBlockedMode = _mode == AiConversationMemory.MarcMode
+            || _mode == AiConversationMemory.JointMode;
+        var matches = isBlockedMode
+            ? ChatCommandCatalog.Filter(ChatCommandCatalog.CaiSlashCommands, ChatInputTextBox.Text)
+            : Array.Empty<ChatCommandInfo>();
+        _commandSuggestions.Clear();
+        foreach (var match in matches)
+        {
+            _commandSuggestions.Add(match);
+        }
+
+        if (_commandSuggestions.Count == 0)
+        {
+            CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        CommandSuggestionList.SelectedIndex = 0;
+        CommandSuggestionPanel.Visibility = Visibility.Visible;
+    }
+
+    private void ChatInputTextBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (CommandSuggestionPanel.Visibility != Visibility.Visible || _commandSuggestions.Count == 0)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Down:
+                e.Handled = true;
+                CommandSuggestionList.SelectedIndex = Math.Min(
+                    _commandSuggestions.Count - 1,
+                    CommandSuggestionList.SelectedIndex + 1);
+                CommandSuggestionList.ScrollIntoView(CommandSuggestionList.SelectedItem);
+                break;
+            case Key.Up:
+                e.Handled = true;
+                CommandSuggestionList.SelectedIndex = Math.Max(0, CommandSuggestionList.SelectedIndex - 1);
+                CommandSuggestionList.ScrollIntoView(CommandSuggestionList.SelectedItem);
+                break;
+            case Key.Escape:
+                e.Handled = true;
+                CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+                break;
+            case Key.Tab:
+                e.Handled = true;
+                InsertSelectedCommandSuggestion(showBlockedMessage: true);
+                break;
+            case Key.Enter when !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift):
+                if (CommandSuggestionList.SelectedItem is ChatCommandInfo selected
+                    && !string.Equals(
+                        ChatInputTextBox.Text.Trim(),
+                        selected.Command,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    e.Handled = true;
+                    InsertSelectedCommandSuggestion(showBlockedMessage: true);
+                }
+
+                break;
+        }
+    }
+
+    private void CommandSuggestionList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(
+                CommandSuggestionList,
+                e.OriginalSource as DependencyObject) is ListBoxItem { DataContext: ChatCommandInfo info })
+        {
+            CommandSuggestionList.SelectedItem = info;
+            InsertSelectedCommandSuggestion(showBlockedMessage: true);
+            e.Handled = true;
+        }
+    }
+
+    private void InsertSelectedCommandSuggestion(bool showBlockedMessage)
+    {
+        if (CommandSuggestionList.SelectedItem is not ChatCommandInfo selected)
+        {
+            return;
+        }
+
+        _suppressCommandSuggestions = true;
+        try
+        {
+            ChatInputTextBox.Text = selected.Command;
+            ChatInputTextBox.CaretIndex = ChatInputTextBox.Text.Length;
+        }
+        finally
+        {
+            _suppressCommandSuggestions = false;
+        }
+
+        CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+        ChatInputTextBox.Focus();
+        if (showBlockedMessage
+            && (_mode == AiConversationMemory.MarcMode || _mode == AiConversationMemory.JointMode))
+        {
+            _lines.Add(new ConversationLine("CAI", ChatCommandCatalog.BlockedMessage));
+            ConversationScrollViewer.ScrollToEnd();
+        }
+    }
+
     private async void ChatInputTextBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
@@ -141,6 +263,19 @@ public partial class AlyaChatWindow : Window
         }
 
         var userMessage = RedactSecrets(ChatInputTextBox.Text.Trim());
+        var isBlockedMode = _mode == AiConversationMemory.MarcMode
+            || _mode == AiConversationMemory.JointMode;
+        if (isBlockedMode && userMessage.StartsWith("/", StringComparison.Ordinal))
+        {
+            ChatInputTextBox.Clear();
+            CommandSuggestionPanel.Visibility = Visibility.Collapsed;
+            _lines.Add(new ConversationLine("Du", userMessage));
+            _lines.Add(new ConversationLine("CAI", ChatCommandCatalog.BlockedMessage));
+            ConversationScrollViewer.ScrollToEnd();
+            ChatInputTextBox.Focus();
+            return;
+        }
+
         var isNwosTask = _mode == AiConversationMemory.MarcMode
             && userMessage.StartsWith("/nwos", StringComparison.OrdinalIgnoreCase)
             && (userMessage.Length == 5 || char.IsWhiteSpace(userMessage[5]));
