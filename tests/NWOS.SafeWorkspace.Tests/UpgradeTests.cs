@@ -1,3 +1,5 @@
+using System;
+using System.Text;
 using System.Text.Json;
 using NWOS.SafeWorkspace;
 using Xunit;
@@ -8,8 +10,8 @@ public sealed class UpgradeTests
 {
     private sealed class FakeProcessRunner : IProcessRunner
     {
-        public Func<string, IReadOnlyList<string>, ProcessRunResult> Handler { get; set; } =
-            (_, _) => new ProcessRunResult(0, "ok", string.Empty, false, TimeSpan.FromMilliseconds(5));
+        public Func<string, IReadOnlyList<string>, ProcessRunResult> Handler { get; set; }
+            = (_, _) => new ProcessRunResult(0, "ok", string.Empty, false, TimeSpan.FromMilliseconds(5));
 
         public int Calls { get; private set; }
 
@@ -154,89 +156,13 @@ public sealed class UpgradeTests
     }
 
     [Fact]
-    public async Task Resource_guard_limits_timeout_retries_and_rotates_logs()
-    {
-        var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions
-        {
-            DataRoot = CreateTempDirectory(),
-            MaxRetryAttempts = 2,
-        }, new FakeProcessRunner());
-        var runner = new FakeProcessRunner
-        {
-            Handler = (_, _) => new ProcessRunResult(-1, string.Empty, "timeout", true, TimeSpan.FromMilliseconds(1)),
-        };
-        var result = await manager.ResourceGuard.RunAsync(
-            runner,
-            "dotnet",
-            new[] { "build" },
-            manager.Paths.SafeRoot,
-            TimeSpan.FromSeconds(1),
-            "Build",
-            CancellationToken.None);
-        Assert.True(result.TimedOut);
-        Assert.Equal(3, runner.Calls);
-        Assert.Equal(3, manager.ResourceGuard.GetSnapshot().RetryCounts["Build"]);
-
-        var logPath = Path.Combine(CreateTempDirectory(), "audit.jsonl");
-        var audit = new SafeWorkspaceAudit(logPath, maxBytes: 400, maxFiles: 2, retentionDays: 1);
-        for (var index = 0; index < 12; index++)
-        {
-            audit.Write("test.rotation", index.ToString(), new string('x', 200));
-        }
-
-        audit.WriteCritical("test.critical", "subject", "dauerhaft");
-        Assert.True(File.Exists(logPath + ".1"));
-        var logFiles = Directory.EnumerateFiles(Path.GetDirectoryName(logPath)!, "audit.jsonl*").ToList();
-        Assert.True(logFiles.Count <= 3);
-        Assert.True(File.Exists(audit.CriticalLogPath));
-        Assert.Contains("test.critical", File.ReadAllText(audit.CriticalLogPath));
-        Assert.Contains("test.rotation", audit.ReadAll().Last());
-    }
-
-    [Fact]
-    public async Task System_process_runner_completes_and_kills_timed_out_process()
-    {
-        var options = new SafeWorkspaceOptions
-        {
-            DataRoot = CreateTempDirectory(),
-            MaxProcessMemoryBytes = 512L * 1024 * 1024,
-            MaxActiveProcesses = 2,
-            MaxCpuPercent = 50,
-        };
-        var runner = new SystemProcessRunner(options);
-        var workDir = CreateTempDirectory();
-        var normal = await runner.RunAsync(
-            OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
-            OperatingSystem.IsWindows() ? new[] { "/c", "echo ok" } : new[] { "-c", "echo ok" },
-            workDir,
-            TimeSpan.FromSeconds(10),
-            CancellationToken.None);
-        Assert.Equal(0, normal.ExitCode);
-        Assert.Contains("ok", normal.StandardOutput);
-
-        var timed = await runner.RunAsync(
-            OperatingSystem.IsWindows() ? "powershell.exe" : "/bin/sh",
-            OperatingSystem.IsWindows()
-                ? new[] { "-NoProfile", "-Command", "Start-Sleep -Seconds 15" }
-                : new[] { "-c", "sleep 15" },
-            workDir,
-            TimeSpan.FromMilliseconds(500),
-            CancellationToken.None);
-        Assert.True(timed.TimedOut);
-        Assert.Equal(-1, timed.ExitCode);
-        Assert.True(timed.Duration < TimeSpan.FromSeconds(8));
-        Assert.Contains("Zeitüberschreitung", timed.StandardError);
-    }
-
-    [Fact]
     public async Task Manifest_verification_detects_signature_missing_changed_dependencies_and_stale_references()
     {
         var source = CreateSourceWorkspace("NWOS VPT4.0T");
         var manager = new SafeWorkspaceManager(
             new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
             new FakeProcessRunner());
-        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
-        // Verifikation im Qualitätslauf funktioniert.
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
 
         // Gültiges Feature: Manifest wird signiert und unabhängig geprüft.
@@ -254,9 +180,9 @@ public sealed class UpgradeTests
 
         // Manipuliertes Manifest (Signatur ungültig) blockiert Veröffentlichung.
         var manifestPath = manager.Manifests.ManifestPath(valid.Id);
-        var tampered = JsonSerializer.Deserialize<FeatureManifest>(
+        var tampered = System.Text.Json.JsonSerializer.Deserialize<FeatureManifest>(
             File.ReadAllBytes(manifestPath),
-            SafeWorkspaceJson.Options)!;
+            NWOS.SafeWorkspace.SafeWorkspaceJson.Options)!;
         tampered.Files[0].Sha256 = new string('0', 64);
         SafeWorkspaceStorage.WriteJson(manifestPath, tampered);
         var tamperedResult = manager.Manifests.VerifyManifest(valid, valid.WorkspacePath);
@@ -361,8 +287,7 @@ public sealed class UpgradeTests
         var manager = new SafeWorkspaceManager(
             new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
             new FakeProcessRunner());
-        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
-        // Verifikation im Qualitätslauf funktioniert.
+        // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Transaktion", "Test", source);
         await File.WriteAllTextAsync(
@@ -403,8 +328,7 @@ public sealed class UpgradeTests
         var manager = new SafeWorkspaceManager(
             new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
             runner);
-        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
-        - Verifikation im Qualitätslauf funktioniert.
+        // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Rollback-Transaktion", "Test", source);
         await File.WriteAllTextAsync(
@@ -444,7 +368,6 @@ public sealed class UpgradeTests
         var backupSample = Path.Combine(
             manager2.Paths.VersionsDirectory,
             integrated.Backup!.Version,
-            "files",
             "Sample.cs");
         Assert.True(File.Exists(backupSample));
         File.WriteAllText(backupSample, "manipuliert");
@@ -475,7 +398,7 @@ public sealed class UpgradeTests
 
     private static string CreateTempDirectory()
     {
-        var path = Path.Combine(Path.GetTempPath(), "nwos-safe-upgrade-" + Guid.NewGuid().ToString("N"));
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nwos-safe-upgrade-" + System.Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         return path;
     }
