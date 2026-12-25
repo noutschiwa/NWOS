@@ -25,7 +25,7 @@ benötigt weiterhin das .NET SDK.
 
 Die lokale Version steht im Format
 `VPT<Prototyp> <Update>.<Unterupdate>.<Admin>.<Bugfix>` in `version.txt`
-(derzeit `VPT4 1.1.1.1`) und wird bei der Installation nach
+(derzeit `VPT4 1.2.11.6`) und wird bei der Installation nach
 `%LOCALAPPDATA%\Programs\NWOS\version.txt`,
 `%LOCALAPPDATA%\Programs\NWOS\Application\version.txt` sowie
 `%LOCALAPPDATA%\NWOS\version.txt` geschrieben. Das Master-Menü enthält unter
@@ -310,7 +310,7 @@ NWOS/
 ├── AutoUpdate/                     # Quellcode-Updater mit GitHub-Versionsprüfung
 ├── NWOS-Portability/               # Python-Kern, Android und Setup-Build
 ├── tests/                           # xUnit-Unit- und Integrationstests
-├── version.txt                      # Lokale NWOS-Version, z. B. VPT4 1.1.1.1
+├── version.txt                      # Lokale NWOS-Version, z. B. VPT4 1.2.11.6
 ├── Setup.exe                        # Gebündelter Windows-Installer
 ├── Install-NWOS.ps1                 # Installation aus dem Quellcode
 └── Uninstall-NWOS.ps1               # Deinstallation

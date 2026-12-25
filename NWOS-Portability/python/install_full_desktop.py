@@ -18,7 +18,7 @@ from local_ai_installer import find_installed_ollama, install_local_ai
 INSTALL_MARKER = "nwos-full-desktop.install.json"
 INSTALL_NAME = "NWOS Full Desktop"
 VERSION_FILENAME = "version.txt"
-DEFAULT_VERSION = "VPT3 3.5.1.2"
+DEFAULT_VERSION = "VPT4 1.2.11.6"
 
 
 def _local_data_directory() -> Path | None:

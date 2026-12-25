@@ -50,4 +50,18 @@ public sealed class NwosVersionTests
         Assert.False(NwosVersion.TryParse("VPT3 3.5.1", out _));
         Assert.Null(NwosVersion.FindInText("Keine Version vorhanden"));
     }
+
+    [Fact]
+    public void Uses_newest_version_when_file_and_commit_disagree()
+    {
+        var fromFile = NwosVersion.Parse("VPT4 1.1.1.1");
+        var fromCommit = NwosVersion.FindInText("NWOS VPT4 1.2.11.6");
+
+        Assert.NotNull(fromCommit);
+        Assert.Equal("VPT4 1.2.11.6", NwosVersion.Newest(fromFile, fromCommit)!.ToString());
+        Assert.Equal("VPT4 1.2.11.6", NwosVersion.Newest(fromCommit, fromFile)!.ToString());
+        Assert.Equal("VPT4 1.2.11.6", NwosVersion.Newest(fromCommit, null)!.ToString());
+        Assert.Equal("VPT4 1.2.11.6", NwosVersion.Newest(null, fromCommit)!.ToString());
+        Assert.Null(NwosVersion.Newest(null, null));
+    }
 }

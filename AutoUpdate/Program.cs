@@ -142,8 +142,9 @@ internal static class Program
             message = messageElement.GetString() ?? string.Empty;
         }
 
-        var version = await TryReadVersionFileAsync(client, commit);
-        version ??= NwosVersion.FindInText(message);
+        var versionFromFile = await TryReadVersionFileAsync(client, commit);
+        var versionFromCommit = NwosVersion.FindInText(message);
+        var version = NwosVersion.Newest(versionFromFile, versionFromCommit);
         return version is null ? null : new RemoteRelease(version, commit);
     }
 

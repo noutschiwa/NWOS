@@ -296,7 +296,7 @@ internal static class NwosUpdateService
 
         var remoteFromCommit = NwosVersion.FindInText(message);
         var remoteFromFile = await TryReadRemoteVersionFileAsync(commit, cancellationToken);
-        var remoteVersion = remoteFromFile ?? remoteFromCommit;
+        var remoteVersion = NwosVersion.Newest(remoteFromFile, remoteFromCommit);
         if (remoteVersion is null)
         {
             throw new InvalidOperationException(

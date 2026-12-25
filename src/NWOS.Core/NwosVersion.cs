@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace NWOS.Core;
 
 /// <summary>
-/// NWOS version number in the form <c>VPT3 3.5.1.2</c>:
+/// NWOS version number in the form <c>VPT4 1.2.11.6</c>:
 /// prototype number, update, sub-update, admin and bug-fix version.
 /// </summary>
 public sealed record NwosVersion(
@@ -14,7 +14,7 @@ public sealed record NwosVersion(
     int AdminNumber,
     int BugFixNumber) : IComparable<NwosVersion>
 {
-    public const string CurrentText = "VPT3 3.5.1.2";
+    public const string CurrentText = "VPT4 1.2.11.6";
 
     private static readonly Regex ExactPattern = new(
         @"^\s*VPT(?<proto>\d+)[\s-]+(?<update>\d+)\.(?<under>\d+)\.(?<admin>\d+)\.(?<fix>\d+)\s*$",
@@ -63,6 +63,25 @@ public sealed record NwosVersion(
 
         var match = SearchPattern.Match(text);
         return match.Success ? FromMatch(match) : null;
+    }
+
+    /// <summary>
+    /// Liefert die höhere der beiden Versionen. Wird verwendet, wenn GitHub
+    /// sowohl eine version.txt als auch eine Commit-Nachricht liefert.
+    /// </summary>
+    public static NwosVersion? Newest(NwosVersion? first, NwosVersion? second)
+    {
+        if (first is null)
+        {
+            return second;
+        }
+
+        if (second is null)
+        {
+            return first;
+        }
+
+        return first.CompareTo(second) >= 0 ? first : second;
     }
 
     private static NwosVersion FromMatch(Match match)
