@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using System.Text.Json;
 using NWOS.SafeWorkspace;
@@ -9,8 +10,8 @@ public sealed class SafeWorkspaceTests
 {
     private sealed class FakeProcessRunner : IProcessRunner
     {
-        public Func<string, IReadOnlyList<string>, ProcessRunResult> Handler { get; set; } =
-            (_, _) => new ProcessRunResult(0, "ok", string.Empty, false, TimeSpan.FromMilliseconds(5));
+        public Func<string, IReadOnlyList<string>, ProcessRunResult> Handler { get; set; }
+            = (_, _) => new ProcessRunResult(0, "ok", string.Empty, false, TimeSpan.FromMilliseconds(5));
 
         public Task<ProcessRunResult> RunAsync(
             string fileName,
@@ -36,8 +37,7 @@ public sealed class SafeWorkspaceTests
         var dataRoot = CreateTempDirectory();
         var runner = new FakeProcessRunner();
         var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions { DataRoot = dataRoot }, runner);
-        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
-        // Verifikation im Qualitätslauf funktioniert.
+        // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
 
         var feature = manager.CreateFeature("Neue Funktion", "Beschreibung", source);
@@ -99,8 +99,7 @@ public sealed class SafeWorkspaceTests
         var dataRoot = CreateTempDirectory();
         var runner = new FakeProcessRunner();
         var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions { DataRoot = dataRoot }, runner);
-        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
-        - Verifikation im Qualitätslauf funktioniert.
+        // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
 
         var feature = manager.CreateFeature("Kaputt", "Test", source);
@@ -238,7 +237,9 @@ public sealed class SafeWorkspaceTests
         await File.WriteAllTextAsync(Path.Combine(appDir, "NWOS.DesktopShell.Ui.exe"), "ui");
         await File.WriteAllTextAsync(Path.Combine(appDir, "NWOS.Cardinal.dll"), "old-cardinal");
         await File.WriteAllTextAsync(Path.Combine(dataRoot, "nwos.config.json"),
-            """{"EnableDesktopShell":true,"EnableMaintenance":true,"EnableMultiDevice":true,"EnableMarc":true}""");
+            """{"EnableDesktopShell":true,"EnableMaintenance":true,"EnableMultiDevice":true,"EnableMarc":true}"""
+
+        );
 
         var runner = new FakeProcessRunner();
         var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions
@@ -246,8 +247,7 @@ public sealed class SafeWorkspaceTests
             DataRoot = dataRoot,
             InstallDirectory = installRoot,
         }, runner);
-        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
-        - Verifikation im Qualitätslauf funktioniert.
+        // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Testfenster", "Isoliert", source);
         var outputDir = Path.Combine(feature.WorkspacePath, "src", "NWOS.DesktopShell.Ui", "bin", "Debug", "net8.0-windows");
