@@ -13,6 +13,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using NWOS.AI;
 using NWOS.ConfigSetup;
 using NWOS.Settings;
 
@@ -171,6 +172,10 @@ public partial class NwosSettingsPanel : UserControl
     private bool _configurationLoaded;
     private Color _accentColor = Color.FromRgb(0x6A, 0xAD, 0xE4);
     private bool _accentWheelExpanded;
+    private readonly Dictionary<string, string> _aiBehaviorScripts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _aiSystemEnabled = new(StringComparer.OrdinalIgnoreCase);
+    private string _selectedAiSystemId = AiSystemIds.Alya;
+    private bool _isLoadingAiSettings;
 
     public event Action<NwosConfiguration>? ConfigurationChanged;
     public event EventHandler? BackRequested;
@@ -194,6 +199,7 @@ public partial class NwosSettingsPanel : UserControl
         SmartBoxSelector.ItemsSource = _boxes;
         WidgetTypeComboBox.ItemsSource = _widgetTypes;
         WidgetsItemsControl.ItemsSource = _widgets;
+        AiSystemComboBox.ItemsSource = AiSystemCatalog.All;
         AccentColorWheel.SelectedColorChanged += AccentColorWheel_SelectedColorChanged;
         AccentColorWheel.SelectedColor = _accentColor;
         AccentWheelArrow.RenderTransform = new RotateTransform(0, 9, 4.5);
@@ -203,7 +209,7 @@ public partial class NwosSettingsPanel : UserControl
         // Lade KI-Einstellungen beim Initialisieren (fire-and-forget,
         // damit die UI sofort korrekt belegt wird, unabhängig davon,
         // ob der Nutzer das Settings-Fenster später per Popup öffnet)
-        _ = LoadKiSettingsAsync();
+        _ = LoadAiSettingsAsync();
     }
 
     public async Task LoadConfigurationAsync(bool forceReload = false)
@@ -230,7 +236,7 @@ public partial class NwosSettingsPanel : UserControl
             AccentColorWheel.SelectedColor = _accentColor;
             UpdateAccentColorPreview();
             FlyoutBackgroundCheckBox.IsChecked = _configuration.ShowMasterFlyoutBackground;
-            await LoadKiSettingsAsync();
+            await LoadAiSettingsAsync();
             await MigrateResourcePackPathsAsync();
             _configurationLoaded = true;
             ConfigurationChanged?.Invoke(_configuration);
@@ -252,22 +258,30 @@ public partial class NwosSettingsPanel : UserControl
 
     private void DesignCategory_Click(object sender, RoutedEventArgs e) => ShowCategory("Design");
 
+    private void AiCategory_Click(object sender, RoutedEventArgs e) => ShowCategory("AI");
+
     private async void ShowCategory(string category)
     {
         var isGeneral = category == "General";
+        var isDesign = category == "Design";
+        var isAi = category == "AI";
         GeneralSettingsPage.Visibility = isGeneral ? Visibility.Visible : Visibility.Collapsed;
-        DesignSettingsPage.Visibility = isGeneral ? Visibility.Collapsed : Visibility.Visible;
-        GeneralCategoryButton.Background = isGeneral
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(43, 74, 105))
-            : null;
-        DesignCategoryButton.Background = isGeneral
-            ? null
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(43, 74, 105));
+        DesignSettingsPage.Visibility = isDesign ? Visibility.Visible : Visibility.Collapsed;
+        AiSettingsPage.Visibility = isAi ? Visibility.Visible : Visibility.Collapsed;
+        var activeCategoryBrush = new System.Windows.Media.SolidColorBrush(
+            System.Windows.Media.Color.FromRgb(43, 74, 105));
+        GeneralCategoryButton.Background = isGeneral ? activeCategoryBrush : null;
+        DesignCategoryButton.Background = isDesign ? activeCategoryBrush : null;
+        AiCategoryButton.Background = isAi ? activeCategoryBrush : null;
         SaveStatusText.Text = string.Empty;
 
-        if (!isGeneral)
+        if (isDesign)
         {
             await LoadResourcePackAsync();
+        }
+        else if (isAi)
+        {
+            await LoadAiSettingsAsync();
         }
     }
 
@@ -558,87 +572,281 @@ public partial class NwosSettingsPanel : UserControl
         }
     }
 
-    private void KiCheckBox_Checked(object sender, RoutedEventArgs e)
+    private void AiSystemEnabledCheckBox_Changed(object sender, RoutedEventArgs e)
     {
-        KiSettingsPanel.Visibility = KiCheckBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (_isLoadingAiSettings || AiSystemEnabledCheckBox is null || AiSystemEnabledText is null)
+        {
+            return;
+        }
+
+        var selected = AiSystemCatalog.GetById(_selectedAiSystemId);
+        if (selected is null)
+        {
+            return;
+        }
+
+        if (selected.IsPermanentlyActive)
+        {
+            _aiSystemEnabled[selected.Id] = true;
+            UpdateAiSystemActivationUi(selected);
+            return;
+        }
+
+        _aiSystemEnabled[selected.Id] = AiSystemEnabledCheckBox.IsChecked == true;
     }
 
-    private async Task LoadKiSettingsAsync()
+    private void AiSystemComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_isLoadingAiSettings || AiSystemComboBox.SelectedItem is not AiSystemDescriptor selected)
+        {
+            return;
+        }
+
+        if (!string.Equals(_selectedAiSystemId, selected.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            CaptureSelectedAiSystemInputs();
+            _selectedAiSystemId = selected.Id;
+        }
+
+        UpdateAiSystemDetails();
+    }
+
+    private void CaptureSelectedAiSystemInputs()
+    {
+        if (AiBehaviorScriptTextBox is not null)
+        {
+            _aiBehaviorScripts[_selectedAiSystemId] = AiBehaviorScriptTextBox.Text ?? string.Empty;
+        }
+
+        if (AiSystemEnabledCheckBox is not null)
+        {
+            var permanentlyActive = AiSystemActivation.IsPermanentlyActive(_selectedAiSystemId);
+            _aiSystemEnabled[_selectedAiSystemId] =
+                permanentlyActive || AiSystemEnabledCheckBox.IsChecked == true;
+        }
+    }
+
+    private void UpdateAiSystemActivationUi(AiSystemDescriptor selected)
+    {
+        var permanentlyActive = selected.IsPermanentlyActive;
+        var enabled = permanentlyActive
+            || !_aiSystemEnabled.TryGetValue(selected.Id, out var storedEnabled)
+            || storedEnabled;
+
+        var previousLoadingState = _isLoadingAiSettings;
+        _isLoadingAiSettings = true;
+        try
+        {
+            AiSystemEnabledCheckBox.IsChecked = enabled;
+            AiSystemEnabledCheckBox.IsEnabled = !permanentlyActive;
+        }
+        finally
+        {
+            _isLoadingAiSettings = previousLoadingState;
+        }
+
+        AiSystemEnabledText.Text = permanentlyActive
+            ? "Dauerhaft aktiv (nicht deaktivierbar)"
+            : "KI-System aktiv";
+        AiSystemActiveHint.Text = permanentlyActive
+            ? selected.PermanentlyActiveReason ?? "Dieses KI-System ist dauerhaft aktiv."
+            : string.Empty;
+    }
+
+    private void UpdateAiSystemDetails()
+    {
+        var selected = AiSystemCatalog.GetById(_selectedAiSystemId) ?? AiSystemCatalog.All[0];
+        _selectedAiSystemId = selected.Id;
+        AiSystemDescriptionText.Text = selected.Description;
+        UpdateAiSystemActivationUi(selected);
+        AiBehaviorScriptLabel.Text = $"OpenScript für {selected.DisplayName}";
+        AiBehaviorScriptTextBox.Text = _aiBehaviorScripts.TryGetValue(selected.Id, out var script)
+            ? script
+            : string.Empty;
+    }
+
+    private static int ReadIntSetting(
+        IReadOnlyDictionary<string, string> section,
+        string key,
+        int defaultValue) =>
+        section.TryGetValue(key, out var raw)
+        && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : defaultValue;
+
+    private async Task LoadAiSettingsAsync()
+    {
+        _isLoadingAiSettings = true;
         try
         {
             var store = new SettingsStore(_configDirectory);
             await store.LoadAsync(CancellationToken.None);
+            var section = store.GetSection(AiSettingsKeys.Section);
 
-            var hasKi = store.GetSection("KI").Count > 0;
+            KiStorageTextBox.Text = Math.Max(
+                0,
+                ReadIntSetting(section, AiSettingsKeys.StorageLimitMb, AiSettingsKeys.DefaultStorageLimitMb))
+                .ToString(CultureInfo.InvariantCulture);
+            KiGpuTextBox.Text = Math.Clamp(
+                ReadIntSetting(section, AiSettingsKeys.GpuUsagePercent, AiSettingsKeys.DefaultGpuUsagePercent),
+                0,
+                100).ToString(CultureInfo.InvariantCulture);
+            KiCpuTextBox.Text = Math.Clamp(
+                ReadIntSetting(section, AiSettingsKeys.CpuUsagePercent, AiSettingsKeys.DefaultCpuUsagePercent),
+                0,
+                100).ToString(CultureInfo.InvariantCulture);
+            KiMemoryTextBox.Text = Math.Max(
+                0,
+                ReadIntSetting(section, AiSettingsKeys.MemoryLimitMb, AiSettingsKeys.DefaultMemoryLimitMb))
+                .ToString(CultureInfo.InvariantCulture);
 
-            // Standard: KI-Systeme ist aktiv (Defaultwerte 80/70/4096 werden
-            // verwendet, wenn der Abschnitt "KI" in settings.json fehlt)
-            KiCheckBox.IsChecked = true;
-            KiSettingsPanel.Visibility = Visibility.Visible;
+            var selectedId = AiSystemCatalog.NormalizeId(
+                section.TryGetValue(AiSettingsKeys.SelectedSystem, out var selectedSetting)
+                    ? selectedSetting
+                    : null);
+            _selectedAiSystemId = selectedId;
 
-            if (hasKi)
+            _aiBehaviorScripts.Clear();
+            _aiSystemEnabled.Clear();
+            foreach (var system in AiSystemCatalog.All)
             {
-                var section = store.GetSection("KI");
-                KiGpuTextBox.Text = section.TryGetValue("GpuUsagePercent", out var gpu) && int.TryParse(gpu, out var g)
-                    ? g.ToString()
-                    : "80";
-                KiCpuTextBox.Text = section.TryGetValue("CpuUsagePercent", out var cpu) && int.TryParse(cpu, out var c)
-                    ? c.ToString()
-                    : "70";
-                KiMemoryTextBox.Text = section.TryGetValue("MemoryLimitMb", out var mem) && int.TryParse(mem, out var m)
-                    ? m.ToString()
-                    : "4096";
+                var key = AiSettingsKeys.BehaviorScriptKey(system.Id);
+                _aiBehaviorScripts[system.Id] = section.TryGetValue(key, out var script)
+                    ? AiBehaviorCustomization.NormalizeBehaviorScript(script)
+                    : string.Empty;
+                _aiSystemEnabled[system.Id] = AiSystemActivation.IsEnabled(section, system.Id);
             }
-            else
+
+            AiSystemComboBox.SelectedValue = selectedId;
+            if (AiSystemComboBox.SelectedItem is null && AiSystemCatalog.All.Count > 0)
             {
-                KiGpuTextBox.Text = "80";
-                KiCpuTextBox.Text = "70";
-                KiMemoryTextBox.Text = "4096";
+                AiSystemComboBox.SelectedItem = AiSystemCatalog.All[0];
+                _selectedAiSystemId = AiSystemCatalog.All[0].Id;
             }
+
+            UpdateAiSystemDetails();
         }
         catch
         {
             // Fallback auf Standardwerte
-            KiCheckBox.IsChecked = true;
-            KiSettingsPanel.Visibility = Visibility.Visible;
-            KiGpuTextBox.Text = "80";
-            KiCpuTextBox.Text = "70";
-            KiMemoryTextBox.Text = "4096";
+            KiStorageTextBox.Text = AiSettingsKeys.DefaultStorageLimitMb.ToString(CultureInfo.InvariantCulture);
+            KiGpuTextBox.Text = AiSettingsKeys.DefaultGpuUsagePercent.ToString(CultureInfo.InvariantCulture);
+            KiCpuTextBox.Text = AiSettingsKeys.DefaultCpuUsagePercent.ToString(CultureInfo.InvariantCulture);
+            KiMemoryTextBox.Text = AiSettingsKeys.DefaultMemoryLimitMb.ToString(CultureInfo.InvariantCulture);
+            _aiBehaviorScripts.Clear();
+            _aiSystemEnabled.Clear();
+            foreach (var system in AiSystemCatalog.All)
+            {
+                _aiBehaviorScripts[system.Id] = string.Empty;
+                _aiSystemEnabled[system.Id] = true;
+            }
+            _selectedAiSystemId = AiSystemIds.Alya;
+            AiSystemComboBox.SelectedValue = _selectedAiSystemId;
+            UpdateAiSystemDetails();
+        }
+        finally
+        {
+            _isLoadingAiSettings = false;
         }
     }
 
-    private async Task SaveKiSettingsAsync()
+    private async Task SaveAiSettingsAsync()
     {
         try
         {
+            if (AiSystemComboBox.SelectedItem is AiSystemDescriptor selected)
+            {
+                _selectedAiSystemId = selected.Id;
+            }
+
+            CaptureSelectedAiSystemInputs();
+
             var store = new SettingsStore(_configDirectory);
             await store.LoadAsync(CancellationToken.None);
 
-            if (KiCheckBox.IsChecked != true)
-            {
-                // KI-Systeme ist deaktiviert: Entferne den Abschnitt vollständig
-                if (store.GetSection("KI").Count > 0)
-                {
-                    store.RemoveSection("KI");
-                    await store.SaveAsync(CancellationToken.None);
-                }
-                return;
-            }
+            // Alice (Antivirus) und Cardinal (Kernsystem) sind dauerhaft aktiv.
+            // Der globale Schalter bleibt daher immer aktiv; optionale Systeme
+            // werden einzeln über "Enabled.<id>" gesteuert.
+            store.SetValue(AiSettingsKeys.Section, AiSettingsKeys.Enabled, "true");
 
             // Werte aus den TextBoxen einlesen und validieren
-            var gpu = int.TryParse(KiGpuTextBox.Text.Trim(), out var gpuValue) ? gpuValue : 80;
-            var cpu = int.TryParse(KiCpuTextBox.Text.Trim(), out var cpuValue) ? cpuValue : 70;
-            var memory = int.TryParse(KiMemoryTextBox.Text.Trim(), out var memoryValue) ? memoryValue : 4096;
+            var storage = int.TryParse(
+                KiStorageTextBox.Text.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var storageValue)
+                ? storageValue
+                : AiSettingsKeys.DefaultStorageLimitMb;
+            var gpu = int.TryParse(
+                KiGpuTextBox.Text.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var gpuValue)
+                ? gpuValue
+                : AiSettingsKeys.DefaultGpuUsagePercent;
+            var cpu = int.TryParse(
+                KiCpuTextBox.Text.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var cpuValue)
+                ? cpuValue
+                : AiSettingsKeys.DefaultCpuUsagePercent;
+            var memory = int.TryParse(
+                KiMemoryTextBox.Text.Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var memoryValue)
+                ? memoryValue
+                : AiSettingsKeys.DefaultMemoryLimitMb;
 
-            // Validierung: GPU/CPU zwischen 0 und 100, Memory >= 0
+            storage = Math.Max(0, storage);
             gpu = Math.Clamp(gpu, 0, 100);
             cpu = Math.Clamp(cpu, 0, 100);
             memory = Math.Max(0, memory);
 
-            store.SetValue("KI", "GpuUsagePercent", gpu.ToString());
-            store.SetValue("KI", "CpuUsagePercent", cpu.ToString());
-            store.SetValue("KI", "MemoryLimitMb", memory.ToString());
+            KiStorageTextBox.Text = storage.ToString(CultureInfo.InvariantCulture);
+            KiGpuTextBox.Text = gpu.ToString(CultureInfo.InvariantCulture);
+            KiCpuTextBox.Text = cpu.ToString(CultureInfo.InvariantCulture);
+            KiMemoryTextBox.Text = memory.ToString(CultureInfo.InvariantCulture);
+
+            store.SetValue(
+                AiSettingsKeys.Section,
+                AiSettingsKeys.StorageLimitMb,
+                storage.ToString(CultureInfo.InvariantCulture));
+            store.SetValue(
+                AiSettingsKeys.Section,
+                AiSettingsKeys.GpuUsagePercent,
+                gpu.ToString(CultureInfo.InvariantCulture));
+            store.SetValue(
+                AiSettingsKeys.Section,
+                AiSettingsKeys.CpuUsagePercent,
+                cpu.ToString(CultureInfo.InvariantCulture));
+            store.SetValue(
+                AiSettingsKeys.Section,
+                AiSettingsKeys.MemoryLimitMb,
+                memory.ToString(CultureInfo.InvariantCulture));
+
+            var selectedId = AiSystemCatalog.NormalizeId(_selectedAiSystemId);
+            store.SetValue(AiSettingsKeys.Section, AiSettingsKeys.SelectedSystem, selectedId);
+
+            foreach (var system in AiSystemCatalog.All)
+            {
+                var systemEnabled = system.IsPermanentlyActive
+                    || !_aiSystemEnabled.TryGetValue(system.Id, out var savedEnabled)
+                    || savedEnabled;
+                store.SetValue(
+                    AiSettingsKeys.Section,
+                    AiSettingsKeys.SystemEnabledKey(system.Id),
+                    systemEnabled ? "true" : "false");
+
+                var script = _aiBehaviorScripts.TryGetValue(system.Id, out var saved)
+                    ? saved
+                    : string.Empty;
+                store.SetValue(
+                    AiSettingsKeys.Section,
+                    AiSettingsKeys.BehaviorScriptKey(system.Id),
+                    AiBehaviorCustomization.NormalizeBehaviorScript(script));
+            }
 
             await store.SaveAsync(CancellationToken.None);
         }
@@ -1513,7 +1721,7 @@ public partial class NwosSettingsPanel : UserControl
                 NwosAccentColors.ToHex(_accentColor.R, _accentColor.G, _accentColor.B);
             _configuration.ShowMasterFlyoutBackground = FlyoutBackgroundCheckBox.IsChecked == true;
             await _configStore.SaveAsync(_configuration, CancellationToken.None);
-            await SaveKiSettingsAsync();
+            await SaveAiSettingsAsync();
             ConfigurationChanged?.Invoke(_configuration);
             SaveStatusText.Text = "Einstellungen gespeichert.";
         }

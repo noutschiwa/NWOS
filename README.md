@@ -17,7 +17,7 @@ Alle Befehle im Projektordner ausführen, in dem `NWOS-Setup.bat` und `Setup.exe
 
 ## Aktueller Stand
 
-NWOS VPT3 ist eine vollständige Windows-Desktop-Shell mit WPF-Taskleiste,
+NWOS VPT4 ist eine vollständige Windows-Desktop-Shell mit WPF-Taskleiste,
 App-Hub, Widgets, Smart Boxes, Geräteprofilen, Master-Menü und KI-Modulen. Die
 WPF-Oberfläche und Cardinal werden mit ihrer Windows-Laufzeit ausgeliefert; auf
 dem Ziel-PC muss .NET deshalb nicht separat installiert sein. Der Installer-Build
@@ -25,7 +25,7 @@ benötigt weiterhin das .NET SDK.
 
 Die lokale Version steht im Format
 `VPT<Prototyp> <Update>.<Unterupdate>.<Admin>.<Bugfix>` in `version.txt`
-(derzeit `VPT3 3.5.1.2`) und wird bei der Installation nach
+(derzeit `VPT4 1.1.1.1`) und wird bei der Installation nach
 `%LOCALAPPDATA%\Programs\NWOS\version.txt`,
 `%LOCALAPPDATA%\Programs\NWOS\Application\version.txt` sowie
 `%LOCALAPPDATA%\NWOS\version.txt` geschrieben. Das Master-Menü enthält unter
@@ -310,7 +310,7 @@ NWOS/
 ├── AutoUpdate/                     # Quellcode-Updater mit GitHub-Versionsprüfung
 ├── NWOS-Portability/               # Python-Kern, Android und Setup-Build
 ├── tests/                           # xUnit-Unit- und Integrationstests
-├── version.txt                      # Lokale NWOS-Version, z. B. VPT3 3.5.1.2
+├── version.txt                      # Lokale NWOS-Version, z. B. VPT4 1.1.1.1
 ├── Setup.exe                        # Gebündelter Windows-Installer
 ├── Install-NWOS.ps1                 # Installation aus dem Quellcode
 └── Uninstall-NWOS.ps1               # Deinstallation

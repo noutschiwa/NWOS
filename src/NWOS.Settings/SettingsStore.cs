@@ -19,7 +19,8 @@ namespace NWOS.Settings;
 /// - Desktop: "NWOS.Desktop"
 /// - Alice: "NWOS.Alice"  
 /// - Marc: "NWOS.Marc"
-/// - KI/System: "KI" (für KI-spezifische Einstellungen wie GPU/CPU Limits)
+/// - KI/System: "KI" (für KI-spezifische Einstellungen wie GPU/CPU/RAM/Speicher-Limits,
+///   ausgewähltes KI-System und OpenScript-Verhaltensvorgaben)
 /// </remarks>
 public sealed class SettingsStore
 {
@@ -30,8 +31,11 @@ public sealed class SettingsStore
     public SettingsStore(string settingsDirectory)
     {
         Directory.CreateDirectory(settingsDirectory);
+        SettingsDirectory = settingsDirectory;
         _settingsFilePath = Path.Combine(settingsDirectory, "settings.json");
     }
+
+    public string SettingsDirectory { get; }
 
     public async Task LoadAsync(CancellationToken cancellationToken)
     {

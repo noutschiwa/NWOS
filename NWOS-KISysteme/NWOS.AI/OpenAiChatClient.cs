@@ -6,28 +6,36 @@ namespace NWOS.AI;
 /// <summary>
 /// Einstellungen für die KI-System-Ressourcennutzung.
 /// Wird aus der Datei <c>settings.json</c> unter dem Abschnitt "KI" geladen.
-/// Enthält GPU-, CPU- und Memory-Limits für lokale KI-Instanzen.
+/// Enthält Speicher-, GPU-, CPU- und RAM-Limits für lokale KI-Instanzen.
 /// </summary>
 public sealed class AiResourceLimits
 {
     /// <summary>
     /// Maximale GPU-Nutzung in Prozent (0 = keine Begrenzung, Standard = 80).
     /// </summary>
-    public int GpuUsagePercent { get; set; } = 80;
+    public int GpuUsagePercent { get; set; } = AiSettingsKeys.DefaultGpuUsagePercent;
 
     /// <summary>
     /// Maximale CPU-Nutzung in Prozent (0 = keine Begrenzung, Standard = 70).
     /// </summary>
-    public int CpuUsagePercent { get; set; } = 70;
+    public int CpuUsagePercent { get; set; } = AiSettingsKeys.DefaultCpuUsagePercent;
 
     /// <summary>
-    /// Maximale Memory-Nutzung in MB für lokale KI (0 = keine Begrenzung, Standard = 4096).
+    /// Maximale RAM-Nutzung in MB für lokale KI (0 = keine Begrenzung, Standard = 4096).
     /// </summary>
-    public int MemoryLimitMb { get; set; } = 4096;
+    public int MemoryLimitMb { get; set; } = AiSettingsKeys.DefaultMemoryLimitMb;
+
+    /// <summary>
+    /// Maximaler Speicherplatz in MB, den KI-Modelle und -Daten belegen dürfen
+    /// (0 = keine Begrenzung, Standard = 10240).
+    /// </summary>
+    public int StorageLimitMb { get; set; } = AiSettingsKeys.DefaultStorageLimitMb;
 
     /// <summary>
     /// Lädt KI-Ressourcenlimits aus der settings.json Datei.
     /// Sucht nach dem Modul-Abschnitt "KI". Bei Fehlern werden Standardwerte verwendet.
+    /// Zahlen werden sowohl als JSON-Zahl (ältere/manuelle Konfiguration) als auch
+    /// als Zeichenkette (SettingsStore) akzeptiert.
     /// </summary>
     public static AiResourceLimits FromSettingsFile(string settingsDirectory)
     {
@@ -44,27 +52,17 @@ public sealed class AiResourceLimits
             var root = doc.RootElement;
 
             // Suche nach dem Abschnitt "KI"
-            if (!root.TryGetProperty("KI", out var kiSection))
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty(AiSettingsKeys.Section, out var kiSection)
+                || kiSection.ValueKind != JsonValueKind.Object)
             {
                 return new AiResourceLimits();
             }
 
-            int gpu = 80;
-            int cpu = 70;
-            int memory = 4096;
-
-            if (kiSection.TryGetProperty("GpuUsagePercent", out var gpuElem) && gpuElem.ValueKind == JsonValueKind.Number)
-            {
-                gpu = gpuElem.GetInt32();
-            }
-            if (kiSection.TryGetProperty("CpuUsagePercent", out var cpuElem) && cpuElem.ValueKind == JsonValueKind.Number)
-            {
-                cpu = cpuElem.GetInt32();
-            }
-            if (kiSection.TryGetProperty("MemoryLimitMb", out var memElem) && memElem.ValueKind == JsonValueKind.Number)
-            {
-                memory = memElem.GetInt32();
-            }
+            var gpu = ReadInt(kiSection, AiSettingsKeys.GpuUsagePercent, AiSettingsKeys.DefaultGpuUsagePercent);
+            var cpu = ReadInt(kiSection, AiSettingsKeys.CpuUsagePercent, AiSettingsKeys.DefaultCpuUsagePercent);
+            var memory = ReadInt(kiSection, AiSettingsKeys.MemoryLimitMb, AiSettingsKeys.DefaultMemoryLimitMb);
+            var storage = ReadInt(kiSection, AiSettingsKeys.StorageLimitMb, AiSettingsKeys.DefaultStorageLimitMb);
 
             // Validierung: Werte müssen zwischen 0 und 100 liegen (0 = keine Begrenzung)
             if (gpu < 0) gpu = 0;
@@ -72,12 +70,14 @@ public sealed class AiResourceLimits
             if (cpu < 0) cpu = 0;
             if (cpu > 100) cpu = 100;
             if (memory < 0) memory = 0;
+            if (storage < 0) storage = 0;
 
             return new AiResourceLimits
             {
                 GpuUsagePercent = gpu,
                 CpuUsagePercent = cpu,
-                MemoryLimitMb = memory
+                MemoryLimitMb = memory,
+                StorageLimitMb = storage
             };
         }
         catch
@@ -85,6 +85,27 @@ public sealed class AiResourceLimits
             // Fallback auf Standardwerte bei jedem Fehler
             return new AiResourceLimits();
         }
+    }
+
+    private static int ReadInt(JsonElement section, string propertyName, int defaultValue)
+    {
+        if (!section.TryGetProperty(propertyName, out var element))
+        {
+            return defaultValue;
+        }
+
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var number))
+        {
+            return number;
+        }
+
+        if (element.ValueKind == JsonValueKind.String
+            && int.TryParse(element.GetString()?.Trim(), out var parsed))
+        {
+            return parsed;
+        }
+
+        return defaultValue;
     }
 }
 
@@ -141,12 +162,12 @@ public sealed class OpenAiChatClient
                     ? localUrl
                     : DefaultLocalEndpoint
                 : OpenAiEndpoint,
-            LoadResourceLimits(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+            LoadResourceLimits(AiSettingsLocation.ResolveDirectory()))
     {
     }
 
     public OpenAiChatClient(HttpClient httpClient, string apiKey, string model)
-        : this(httpClient, apiKey, model, local: false, OpenAiEndpoint, LoadResourceLimits(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+        : this(httpClient, apiKey, model, local: false, OpenAiEndpoint, LoadResourceLimits(AiSettingsLocation.ResolveDirectory()))
     {
     }
 
@@ -156,7 +177,7 @@ public sealed class OpenAiChatClient
     }
 
     public OpenAiChatClient(HttpClient httpClient, string apiKey, string model, bool local, string endpoint)
-        : this(httpClient, apiKey, model, local, endpoint, LoadResourceLimits(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+        : this(httpClient, apiKey, model, local, endpoint, LoadResourceLimits(AiSettingsLocation.ResolveDirectory()))
     {
     }
 
@@ -314,6 +335,7 @@ public sealed class OpenAiChatClient
         _ = _resourceLimits.GpuUsagePercent;
         _ = _resourceLimits.CpuUsagePercent;
         _ = _resourceLimits.MemoryLimitMb;
+        _ = _resourceLimits.StorageLimitMb;
 
         using var requestBody = new MemoryStream();
         using (var writer = new Utf8JsonWriter(requestBody))

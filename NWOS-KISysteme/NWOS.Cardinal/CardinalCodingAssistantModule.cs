@@ -1029,7 +1029,10 @@ public sealed class CardinalCodingAssistantModule : IModule
         try
         {
             var responseText = await _chatClient.CompleteWithContextAsync(
-                SystemPrompt,
+                AiBehaviorCustomization.ApplyBehaviorScript(
+                    SystemPrompt,
+                    AiSystemIds.Cardinal,
+                    _stateDirectory),
                 request,
                 cancellationToken);
             plan = ParsePlan(responseText);

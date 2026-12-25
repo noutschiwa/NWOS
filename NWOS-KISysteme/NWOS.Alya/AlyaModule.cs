@@ -69,9 +69,12 @@ public sealed class AlyaModule : IModule
             "alya.chat" => new
             {
                 reply = await _chatClient.CompleteAsync(
-                    "Du bist Alya, die hilfreiche Benutzerkontakt-KI von NWOS. Antworte auf Deutsch, freundlich und klar. " +
-                    "Du hast keinen Zugriff auf den Computer und kannst keine Aktionen ausführen. Behaupte niemals, " +
-                    "Systemeinstellungen geändert oder Befehle ausgeführt zu haben.",
+                    AiBehaviorCustomization.ApplyBehaviorScript(
+                        "Du bist Alya, die hilfreiche Benutzerkontakt-KI von NWOS. Antworte auf Deutsch, freundlich und klar. " +
+                        "Du hast keinen Zugriff auf den Computer und kannst keine Aktionen ausführen. Behaupte niemals, " +
+                        "Systemeinstellungen geändert oder Befehle ausgeführt zu haben.",
+                        AiSystemIds.Alya,
+                        _settings.SettingsDirectory),
                     ReadChatMessages(message.PayloadJson),
                     cancellationToken),
             },

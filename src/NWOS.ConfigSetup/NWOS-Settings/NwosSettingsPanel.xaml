@@ -272,6 +272,15 @@
                         Padding="12,0"
                         Margin="0,0,0,6"
                         Click="DesignCategory_Click" />
+                <Button x:Name="AiCategoryButton"
+                        Content="AI"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        VerticalContentAlignment="Center"
+                        Height="40"
+                        Padding="12,0"
+                        Margin="0,0,0,6"
+                        Click="AiCategory_Click" />
             </StackPanel>
 
             <ScrollViewer Grid.Column="1"
@@ -307,55 +316,6 @@
                         <CheckBox x:Name="SystemCenterCheckBox" Margin="0,5">
                             <TextBlock Text="System Center" TextWrapping="Wrap" />
                         </CheckBox>
-                        <CheckBox x:Name="KiCheckBox" Margin="0,5" Checked="KiCheckBox_Checked" Unchecked="KiCheckBox_Checked">
-                            <TextBlock Text="KI-Systeme" TextWrapping="Wrap" />
-                        </CheckBox>
-                        <StackPanel x:Name="KiSettingsPanel" Visibility="Collapsed">
-                            <TextBlock Text="KI-Ressourcenlimits (GPU/CPU/Memory in % oder MB)"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="#D5E8FA"
-                                       Margin="0,0,0,5" />
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                <TextBlock Text="GPU (%):" Foreground="#D5E8FA" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <TextBox x:Name="KiGpuTextBox"
-                                         Width="56"
-                                         Height="26"
-                                         Text="80"
-                                         Background="#1B2230"
-                                         Foreground="#F3F4F6"
-                                         CaretBrush="#38BDF8"
-                                         BorderBrush="#506AADE"
-                                         VerticalContentAlignment="Center"
-                                         HorizontalContentAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                <TextBlock Text="CPU (%):" Foreground="#D5E8FA" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <TextBox x:Name="KiCpuTextBox"
-                                         Width="56"
-                                         Height="26"
-                                         Text="70"
-                                         Background="#1B2230"
-                                         Foreground="#F3F4F6"
-                                         CaretBrush="#38BDF8"
-                                         BorderBrush="#506AADE"
-                                         VerticalContentAlignment="Center"
-                                         HorizontalContentAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                                <TextBlock Text="Memory (MB):" Foreground="#D5E8FA" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                <TextBox x:Name="KiMemoryTextBox"
-                                         Width="56"
-                                         Height="26"
-                                         Text="4096"
-                                         Background="#1B2230"
-                                         Foreground="#F3F4F6"
-                                         CaretBrush="#38BDF8"
-                                         BorderBrush="#506AADE"
-                                         VerticalContentAlignment="Center"
-                                         HorizontalContentAlignment="Center" />
-                            </StackPanel>
-                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <TextBlock Text="Aufbewahrte Backups (Versionierung/Emergency):"
                                        Foreground="#D5E8FA"
@@ -803,6 +763,180 @@
                                    Foreground="#D5E8FA"
                                    FontSize="11"
                                    Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="AiSettingsPage" Visibility="Collapsed">
+                        <TextBlock Text="AI"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="#7DD3FC"
+                                   Margin="0,0,0,10" />
+
+                        <StackPanel x:Name="AiSettingsContentPanel">
+                            <TextBlock Text="Usage"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="#D5E8FA"
+                                       Margin="0,0,0,5" />
+                            <TextBlock Text="Wähle das KI-System aus, dessen Nutzung, Ressourcenlimits und Verhalten du konfigurieren möchtest."
+                                       FontSize="11"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,5" />
+                            <ComboBox x:Name="AiSystemComboBox"
+                                      SelectedValuePath="Id"
+                                      MinWidth="140"
+                                      Padding="5,3"
+                                      Margin="0,0,0,5"
+                                      SelectionChanged="AiSystemComboBox_SelectionChanged">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}"
+                                                   Foreground="#EAF5FF"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock x:Name="AiSystemDescriptionText"
+                                       FontSize="11"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,5" />
+
+                            <CheckBox x:Name="AiSystemEnabledCheckBox"
+                                      Margin="0,2,0,4"
+                                      Checked="AiSystemEnabledCheckBox_Changed"
+                                      Unchecked="AiSystemEnabledCheckBox_Changed">
+                                <TextBlock x:Name="AiSystemEnabledText"
+                                           Text="KI-System aktiv"
+                                           TextWrapping="Wrap" />
+                            </CheckBox>
+                            <TextBlock x:Name="AiSystemActiveHint"
+                                       FontSize="10"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,5" />
+
+                            <Separator Margin="0,10,0,8" />
+                            <TextBlock Text="Ressourcenlimits"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="#D5E8FA"
+                                       Margin="0,0,0,5" />
+                            <TextBlock Text="Maximal erlaubter Verbrauch der KI (0 = keine Begrenzung)."
+                                       FontSize="11"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,6" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="Speicher (MB):"
+                                           Foreground="#D5E8FA"
+                                           FontSize="12"
+                                           Width="112"
+                                           VerticalAlignment="Center" />
+                                <TextBox x:Name="KiStorageTextBox"
+                                         Width="72"
+                                         Height="26"
+                                         Text="10240"
+                                         Background="#1B2230"
+                                         Foreground="#F3F4F6"
+                                         CaretBrush="#38BDF8"
+                                         BorderBrush="#506AADE4"
+                                         VerticalContentAlignment="Center"
+                                         HorizontalContentAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="GPU (%):"
+                                           Foreground="#D5E8FA"
+                                           FontSize="12"
+                                           Width="112"
+                                           VerticalAlignment="Center" />
+                                <TextBox x:Name="KiGpuTextBox"
+                                         Width="72"
+                                         Height="26"
+                                         Text="80"
+                                         Background="#1B2230"
+                                         Foreground="#F3F4F6"
+                                         CaretBrush="#38BDF8"
+                                         BorderBrush="#506AADE4"
+                                         VerticalContentAlignment="Center"
+                                         HorizontalContentAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="CPU (%):"
+                                           Foreground="#D5E8FA"
+                                           FontSize="12"
+                                           Width="112"
+                                           VerticalAlignment="Center" />
+                                <TextBox x:Name="KiCpuTextBox"
+                                         Width="72"
+                                         Height="26"
+                                         Text="70"
+                                         Background="#1B2230"
+                                         Foreground="#F3F4F6"
+                                         CaretBrush="#38BDF8"
+                                         BorderBrush="#506AADE4"
+                                         VerticalContentAlignment="Center"
+                                         HorizontalContentAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                                <TextBlock Text="RAM (MB):"
+                                           Foreground="#D5E8FA"
+                                           FontSize="12"
+                                           Width="112"
+                                           VerticalAlignment="Center" />
+                                <TextBox x:Name="KiMemoryTextBox"
+                                         Width="72"
+                                         Height="26"
+                                         Text="4096"
+                                         Background="#1B2230"
+                                         Foreground="#F3F4F6"
+                                         CaretBrush="#38BDF8"
+                                         BorderBrush="#506AADE4"
+                                         VerticalContentAlignment="Center"
+                                         HorizontalContentAlignment="Center" />
+                            </StackPanel>
+
+                            <Separator Margin="0,10,0,8" />
+                            <TextBlock Text="Individualisierung"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="#D5E8FA"
+                                       Margin="0,0,0,5" />
+                            <TextBlock Text="OpenScript: Beschreibe das gewünschte Chat-Verhalten. Der Text wird als zusätzliche Verhaltensvorgabe an das ausgewählte KI-System übergeben."
+                                       FontSize="11"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,5" />
+                            <TextBlock x:Name="AiBehaviorScriptLabel"
+                                       Text="OpenScript für Alya"
+                                       Foreground="#D5E8FA"
+                                       FontSize="11"
+                                       Margin="0,0,0,3" />
+                            <TextBox x:Name="AiBehaviorScriptTextBox"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalContentAlignment="Top"
+                                     VerticalScrollBarVisibility="Auto"
+                                     MinHeight="130"
+                                     MaxHeight="220"
+                                     MaxLength="8000"
+                                     FontFamily="Consolas"
+                                     Padding="6,4"
+                                     Margin="0,0,0,5" />
+                            <TextBlock Text="Sicherheitsregeln und feste Funktionsgrenzen des KI-Systems bleiben bestehen."
+                                       FontSize="10"
+                                       Foreground="#9CA3AF"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,5" />
+                        </StackPanel>
+
+                        <TextBlock Text="Änderungen werden mit „Speichern“ übernommen und beim nächsten KI-Aufruf wirksam."
+                                   TextWrapping="Wrap"
+                                   Foreground="#9CA3AF"
+                                   FontSize="11"
+                                   Margin="0,8,0,0" />
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

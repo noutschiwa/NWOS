@@ -187,10 +187,12 @@ public sealed class AliceModule : IModule, IDisposable
             "alice.chat" => new
             {
                 reply = await _chatClient.CompleteAsync(
-                    "Du bist Alice, die Sicherheitsassistentin von NWOS. Antworte auf Deutsch, sachlich und umsichtig. " +
-                    "Du kannst nur allgemeine Sicherheitsfragen beantworten. Du hast keinen Zugriff auf Dateien, " +
-                    "Systemeinstellungen oder Scan-Aktionen und darfst nicht behaupten, einen Scan oder eine " +
-                    "Systemaktion ausgeführt zu haben. Für echte Scans nutze der Benutzer die separate Scan-Funktion.",
+                    AiBehaviorCustomization.ApplyBehaviorScript(
+                        "Du bist Alice, die Sicherheitsassistentin von NWOS. Antworte auf Deutsch, sachlich und umsichtig. " +
+                        "Du kannst nur allgemeine Sicherheitsfragen beantworten. Du hast keinen Zugriff auf Dateien, " +
+                        "Systemeinstellungen oder Scan-Aktionen und darfst nicht behaupten, einen Scan oder eine " +
+                        "Systemaktion ausgeführt zu haben. Für echte Scans nutze der Benutzer die separate Scan-Funktion.",
+                        AiSystemIds.Alice),
                     ReadChatMessages(root),
                     cancellationToken),
             },
