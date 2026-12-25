@@ -34,6 +34,8 @@ public sealed class CardinalSafeWorkspaceTests
         File.WriteAllText(Path.Combine(source, "Sample.cs"), "public class Sample { public int Value => 1; }");
 
         var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions { DataRoot = state }, new FakeProcessRunner());
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifestverifikation funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
         var module = new CardinalCodingAssistantModule(
             stateDirectory: state,
             workspaceSearchRoots: Array.Empty<string>(),

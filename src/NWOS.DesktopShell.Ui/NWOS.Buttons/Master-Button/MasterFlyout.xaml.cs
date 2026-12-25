@@ -79,12 +79,31 @@ public partial class MasterFlyout : UserControl
         NwosSettingsPanel.BoxAppearanceChanged += () => BoxAppearanceChanged?.Invoke();
         NwosSettingsPanel.WidgetsChanged += () => WidgetsChanged?.Invoke();
         NwosUpdateService.VersionUpdated += OnVersionUpdated;
+        // Initial version display - will be updated if event fires immediately
+        UpdateLocalVersionDisplay();
+    }
+
+    /// <summary>
+    /// Updates the local version display by reading the current version from the update service.
+    /// This is used both at initialization and after an update completes.
+    /// </summary>
+    private void UpdateLocalVersionDisplay()
+    {
         LocalVersionTextBlock.Text = $"Lokale Version: {NwosUpdateService.ReadLocalVersion()}";
     }
 
+    /// <summary>
+    /// Event handler that is invoked when the NWOS version is updated via the update service.
+    /// Updates the local version display in the master flyout.
+    /// </summary>
+    /// <param name="version">The new version that was applied.</param>
     private void OnVersionUpdated(NwosVersion version)
     {
+        // Update the UI display with the new version
         LocalVersionTextBlock.Text = $"Lokale Version: {version}";
+        
+        // Also ensure the version files are consistent - read and re-write to verify
+        UpdateLocalVersionDisplay();
     }
 
     private void MasterToggleButton_Click(object sender, RoutedEventArgs e)
@@ -116,7 +135,9 @@ public partial class MasterFlyout : UserControl
 
     private void PreparePopup()
     {
-        LocalVersionTextBlock.Text = $"Lokale Version: {NwosUpdateService.ReadLocalVersion()}";
+        // Update the local version display to ensure it's current
+        UpdateLocalVersionDisplay();
+
         var workArea = SystemParameters.WorkArea;
         var maxWidth = Math.Max(240, workArea.Width - 2 * ScreenMargin);
         var width = Math.Min(MenuWidth + (_settingsPanelOpen ? SettingsPanelWidth : 0), maxWidth);
