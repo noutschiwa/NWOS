@@ -284,9 +284,10 @@ public sealed class UpgradeTests
     public async Task Integration_transaction_records_phases_and_supports_independent_rollback()
     {
         var source = CreateSourceWorkspace("NWOS VPT4.0T");
-        var manager = new SafeWorkspaceManager(
-            new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
-            new FakeProcessRunner());
+        var dataRoot = CreateTempDirectory();
+        var options = new SafeWorkspaceOptions { DataRoot = dataRoot };
+        options.KeyStoreDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "KeyStore"));
+        var manager = new SafeWorkspaceManager(options, new FakeProcessRunner());
         // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Transaktion", "Test", source);
@@ -324,10 +325,10 @@ public sealed class UpgradeTests
     public async Task Failed_integration_rolls_back_transaction_and_corrupted_backup_is_rejected()
     {
         var source = CreateSourceWorkspace("NWOS VPT4.0T");
-        var runner = new FakeProcessRunner();
-        var manager = new SafeWorkspaceManager(
-            new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
-            runner);
+        var dataRoot = CreateTempDirectory();
+        var options = new SafeWorkspaceOptions { DataRoot = dataRoot };
+        options.KeyStoreDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "KeyStore"));
+        var manager = new SafeWorkspaceManager(options, runner);
         // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Rollback-Transaktion", "Test", source);

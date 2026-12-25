@@ -34,9 +34,13 @@ public sealed class SafeWorkspaceTests
     public async Task Feature_cycle_isolates_workspace_tests_publishes_and_integrates_with_backup()
     {
         var source = CreateSourceWorkspace("NWOS VPT4.0T");
+        // Verwende einen festen KeyStore-Verzeichnispfad, damit der Signaturschlüssel
+        // über Testläufe hinweg erhalten bleibt (DPAPI-Schutz ist benutzerabhängig).
         var dataRoot = CreateTempDirectory();
         var runner = new FakeProcessRunner();
-        var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions { DataRoot = dataRoot }, runner);
+        var options = new SafeWorkspaceOptions { DataRoot = dataRoot };
+        options.KeyStoreDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "KeyStore"));
+        var manager = new SafeWorkspaceManager(options, runner);
         // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
 
@@ -118,14 +122,17 @@ public sealed class SafeWorkspaceTests
         await File.WriteAllTextAsync(
             Path.Combine(feature2.WorkspacePath, "Sample.cs"),
             "public class Sample { public int Value => 99; }");
-        var passed = await manager.RunQualityChecksAsync(feature2.Id);
+        var options2 = new SafeWorkspaceOptions { DataRoot = manager.Options.DataRoot };
+        options2.KeyStoreDirectory = manager.Options.KeyStoreDirectory;
+        var manager2 = new SafeWorkspaceManager(options2, runner);
+        var passed = await manager2.RunQualityChecksAsync(feature2.Id);
         Assert.True(passed.Passed);
         manager.AcceptFeature(feature2.Id);
         runner.Handler = (_, args) => args.Contains("build")
             ? new ProcessRunResult(1, string.Empty, "Buildfehler", false, TimeSpan.FromMilliseconds(5))
             : new ProcessRunResult(0, "ok", string.Empty, false, TimeSpan.FromMilliseconds(5));
 
-        var integration = await manager.IntegrateFeatureAsync(feature2.Id, userApproved: true);
+        var integration = await manager2.IntegrateFeatureAsync(feature2.Id, userApproved: true);
         Assert.False(integration.Success);
         Assert.True(integration.RolledBack);
         Assert.Equal("NWOS VPT4.0T", File.ReadAllText(Path.Combine(source, "version.txt")).Trim());
@@ -242,11 +249,13 @@ public sealed class SafeWorkspaceTests
         );
 
         var runner = new FakeProcessRunner();
-        var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions
+        var options = new SafeWorkspaceOptions
         {
             DataRoot = dataRoot,
             InstallDirectory = installRoot,
-        }, runner);
+        };
+        options.KeyStoreDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "KeyStore"));
+        var manager = new SafeWorkspaceManager(options, runner);
         // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Testfenster", "Isoliert", source);

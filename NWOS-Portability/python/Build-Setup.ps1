@@ -54,12 +54,11 @@ if (-not (Test-Path -LiteralPath $versionSource)) {
 $payloadVersionFile = Join-Path $fullDesktopDirectory "version.txt"
 Copy-Item -LiteralPath $versionSource -Destination $payloadVersionFile -Force
 
-if (Test-Path $payloadArchive) {
-    Remove-Item -LiteralPath $payloadArchive -Force
+$payloadArchiveBuilder = Join-Path $sourceRoot "build_payload_archive.py"
+& $Python $payloadArchiveBuilder $applicationDirectory $payloadVersionFile $payloadArchive
+if ($LASTEXITCODE -ne 0) {
+    throw "Compressing the full NWOS desktop payload failed."
 }
-Compress-Archive -Path @($applicationDirectory, $payloadVersionFile) `
-    -DestinationPath $payloadArchive `
-    -CompressionLevel Optimal
 
 & $Python -m pip install -r $requirements
 if ($LASTEXITCODE -ne 0) {
