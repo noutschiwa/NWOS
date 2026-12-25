@@ -235,6 +235,9 @@ public sealed class UpgradeTests
         var manager = new SafeWorkspaceManager(
             new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
             new FakeProcessRunner());
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
+        // Verifikation im Qualitätslauf funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
 
         // Gültiges Feature: Manifest wird signiert und unabhängig geprüft.
         var valid = manager.CreateFeature("Manifest gültig", "Test", source);
@@ -358,6 +361,9 @@ public sealed class UpgradeTests
         var manager = new SafeWorkspaceManager(
             new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
             new FakeProcessRunner());
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
+        // Verifikation im Qualitätslauf funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Transaktion", "Test", source);
         await File.WriteAllTextAsync(
             Path.Combine(feature.WorkspacePath, "Sample.cs"),
@@ -397,6 +403,9 @@ public sealed class UpgradeTests
         var manager = new SafeWorkspaceManager(
             new SafeWorkspaceOptions { DataRoot = CreateTempDirectory() },
             runner);
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
+        - Verifikation im Qualitätslauf funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Rollback-Transaktion", "Test", source);
         await File.WriteAllTextAsync(
             Path.Combine(feature.WorkspacePath, "Sample.cs"),

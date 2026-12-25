@@ -36,6 +36,9 @@ public sealed class SafeWorkspaceTests
         var dataRoot = CreateTempDirectory();
         var runner = new FakeProcessRunner();
         var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions { DataRoot = dataRoot }, runner);
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
+        // Verifikation im Qualitätslauf funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
 
         var feature = manager.CreateFeature("Neue Funktion", "Beschreibung", source);
         Assert.True(Directory.Exists(feature.WorkspacePath));
@@ -96,6 +99,9 @@ public sealed class SafeWorkspaceTests
         var dataRoot = CreateTempDirectory();
         var runner = new FakeProcessRunner();
         var manager = new SafeWorkspaceManager(new SafeWorkspaceOptions { DataRoot = dataRoot }, runner);
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
+        - Verifikation im Qualitätslauf funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
 
         var feature = manager.CreateFeature("Kaputt", "Test", source);
         await File.WriteAllTextAsync(
@@ -240,6 +246,9 @@ public sealed class SafeWorkspaceTests
             DataRoot = dataRoot,
             InstallDirectory = installRoot,
         }, runner);
+        // Initialisiere den Signaturschlüsselspeicher, damit die Manifest-
+        - Verifikation im Qualitätslauf funktioniert.
+        _ = manager.Manifests.Signing.GetKeyInfo();
         var feature = manager.CreateFeature("Testfenster", "Isoliert", source);
         var outputDir = Path.Combine(feature.WorkspacePath, "src", "NWOS.DesktopShell.Ui", "bin", "Debug", "net8.0-windows");
         Directory.CreateDirectory(outputDir);

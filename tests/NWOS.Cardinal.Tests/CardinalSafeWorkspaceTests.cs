@@ -58,7 +58,7 @@ public sealed class CardinalSafeWorkspaceTests
                 Path.Combine(feature.WorkspacePath, "Sample.cs"),
                 "public class Sample { public int Value => 42; }");
             var testResult = await SendAsync(module, $"/safe test {feature.Id}");
-            Assert.Contains("BESTANDEN", testResult);
+            Assert.Contains(testResult, "bestanden", StringComparison.OrdinalIgnoreCase);
 
             var published = await SendAsync(module, $"/safe publish {feature.Id}");
             Assert.Contains($"[[SAFE-TEST:{feature.Id}|1.0.0|Testfunktion]]", published);
