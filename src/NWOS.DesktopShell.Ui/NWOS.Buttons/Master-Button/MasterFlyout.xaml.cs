@@ -23,7 +23,6 @@ public enum AllowedConsoleAction
 
 public partial class MasterFlyout : UserControl
 {
-    private const string AdminAccessCode = "135798642";
     private const double MenuWidth = 560;
     private const double SettingsPanelWidth = 480;
     private const double MenuHeightLimit = 760;
@@ -300,7 +299,7 @@ public partial class MasterFlyout : UserControl
         }
 
         var suppliedCode = command[prefix.Length..].Trim();
-        return string.Equals(suppliedCode, AdminAccessCode, StringComparison.Ordinal);
+        return AdminAccessStore.VerifyCode(suppliedCode);
     }
 
     private void ShowConsole()
