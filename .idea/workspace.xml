@@ -6,7 +6,11 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="0ad48334-0662-4b67-a012-7590a176a919" name="Changes" comment="" />
+    <list default="true" id="0ad48334-0662-4b67-a012-7590a176a919" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tests/NWOS.SafeWorkspace.Tests/UpgradeTests.cs" beforeDir="false" afterPath="$PROJECT_DIR$/tests/NWOS.SafeWorkspace.Tests/UpgradeTests.cs" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -17,23 +21,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0089122165302755" />
-      <entry key="MS500" value="1.391475920249126" />
-      <entry key="S2" value="2.2624187052011315" />
-      <entry key="S5" value="3.7855440922965102" />
-      <entry key="S10" value="5.532229531402959" />
-      <entry key="S30" value="9.2331652299914" />
-      <entry key="S60" value="11.525295246386067" />
-      <entry key="M2" value="16.91177653481465" />
-      <entry key="M5" value="40.16394086943202" />
-      <entry key="M10" value="68.35964295728165" />
-      <entry key="M15" value="85.46137779725909" />
-      <entry key="M30" value="119.94653095670805" />
-      <entry key="H1" value="199.18830637466277" />
-      <entry key="H2" value="359.77717577483133" />
-      <entry key="H4" value="553.9459525646299" />
-      <entry key="D1" value="853.743427229236" />
-      <entry key="W1" value="925.3340700053707" />
+      <entry key="MS100" value="1.0000000012819101" />
+      <entry key="MS500" value="1.0205202445705293" />
+      <entry key="S2" value="1.7290325248273102" />
+      <entry key="S5" value="3.168030155231678" />
+      <entry key="S10" value="4.893749233157677" />
+      <entry key="S30" value="7.589249098404718" />
+      <entry key="S60" value="8.699822144993114" />
+      <entry key="M2" value="10.175277394768319" />
+      <entry key="M5" value="22.00125983040669" />
+      <entry key="M10" value="47.669097256098354" />
+      <entry key="M15" value="67.4923575508352" />
+      <entry key="M30" value="108.41479503530942" />
+      <entry key="H1" value="190.44684444388915" />
+      <entry key="H2" value="352.44459369579135" />
+      <entry key="H4" value="550.4413900358139" />
+      <entry key="D1" value="860.2393644621811" />
+      <entry key="W1" value="934.7905694986872" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -55,23 +59,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9812635811301236" />
-      <entry key="MS500" value="1.3832452538415327" />
-      <entry key="S2" value="2.2589696612911854" />
-      <entry key="S5" value="3.7832406211153624" />
-      <entry key="S10" value="5.530508545653121" />
-      <entry key="S30" value="9.232134766286503" />
-      <entry key="S60" value="11.524628573397818" />
-      <entry key="M2" value="16.911254787170456" />
-      <entry key="M5" value="40.163398955644666" />
-      <entry key="M10" value="68.35916938023239" />
-      <entry key="M15" value="85.46097963834018" />
-      <entry key="M30" value="119.94624129263138" />
-      <entry key="H1" value="199.1880505188773" />
-      <entry key="H2" value="359.77693816253804" />
-      <entry key="H4" value="553.94576826154" />
-      <entry key="D1" value="853.7433796779134" />
-      <entry key="W1" value="925.3340626370727" />
+      <entry key="MS100" value="0.9592641205634966" />
+      <entry key="MS500" value="1.012084619105395" />
+      <entry key="S2" value="1.7254744183774173" />
+      <entry key="S5" value="3.165401755458872" />
+      <entry key="S10" value="4.89170531535827" />
+      <entry key="S30" value="7.588184495801764" />
+      <entry key="S60" value="8.69921093378964" />
+      <entry key="M2" value="10.174923109758264" />
+      <entry key="M5" value="22.000957204266275" />
+      <entry key="M10" value="47.66876585940847" />
+      <entry key="M15" value="67.49204272923133" />
+      <entry key="M30" value="108.41453387785408" />
+      <entry key="H1" value="190.44660091414582" />
+      <entry key="H2" value="352.44436165740257" />
+      <entry key="H4" value="550.4412072893614" />
+      <entry key="D1" value="860.2393166166449" />
+      <entry key="W1" value="934.7905620648067" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -107,6 +111,19 @@
       <recent name="C:\NWOS VPT3 3.5.1.2\NWOS VPT3 3.5.1.2\CGUI\Bilder-NWOS\Master Button\flyout Logo" />
       <recent name="C:\NWOS VPT3 3.5.1.2\NWOS VPT3 3.5.1.2\CGUI\Bilder-NWOS\Master Button\Logo" />
     </key>
+  </component>
+  <component name="RunManager">
+    <configuration default="true" type="JetRunConfigurationType">
+      <module name="NWOS VPT3 3.5.1.2" />
+      <method v="2">
+        <option name="Make" enabled="true" />
+      </method>
+    </configuration>
+    <configuration default="true" type="KotlinStandaloneScriptRunConfigurationType">
+      <module name="NWOS VPT3 3.5.1.2" />
+      <option name="filePath" />
+      <method v="2" />
+    </configuration>
   </component>
   <component name="SharedIndexes">
     <attachedChunks>

@@ -328,6 +328,7 @@ public sealed class UpgradeTests
         var dataRoot = CreateTempDirectory();
         var options = new SafeWorkspaceOptions { DataRoot = dataRoot };
         options.KeyStoreDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "KeyStore"));
+        var runner = new FakeProcessRunner();
         var manager = new SafeWorkspaceManager(options, runner);
         // Initialisiere den Signaturschlüsselsspeicher, damit die Manifestverifikation im Qualitätslauf funktioniert.
         _ = manager.Manifests.Signing.GetKeyInfo();
@@ -369,6 +370,7 @@ public sealed class UpgradeTests
         var backupSample = Path.Combine(
             manager2.Paths.VersionsDirectory,
             integrated.Backup!.Version,
+            "files",
             "Sample.cs");
         Assert.True(File.Exists(backupSample));
         File.WriteAllText(backupSample, "manipuliert");
