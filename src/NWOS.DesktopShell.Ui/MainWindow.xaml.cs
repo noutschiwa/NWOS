@@ -257,7 +257,9 @@ namespace NWOS.DesktopShell.Ui
         private readonly ObservableCollection<WidgetViewModel> _widgets = new();
         private readonly ObservableCollection<AppIconItem> _leftAppIcons = new();
         private readonly ObservableCollection<AppIconItem> _rightAppIcons = new();
+#if NWOS_INTERNAL_BUILD
         private readonly Dictionary<string, List<ConsoleChatTurn>> _consoleChatHistory = new(StringComparer.OrdinalIgnoreCase);
+#endif
 
         private readonly DispatcherTimer _widgetRefreshTimer = new() { Interval = TimeSpan.FromSeconds(1) };
         private readonly DispatcherTimer _appStateTimer = new() { Interval = TimeSpan.FromMilliseconds(1500) };
@@ -293,7 +295,9 @@ namespace NWOS.DesktopShell.Ui
 
         // Zone-2 Such-Cache
         private List<SearchResultItem>? _cachedStartMenuApps;
+#if NWOS_INTERNAL_BUILD
         private sealed record ConsoleChatTurn(string Role, string Content);
+#endif
 
         // 1. Parameterloser Konstruktor für den automatischen Start durch WPF (StartupUri)
         public MainWindow() : this(new CardinalClient())
@@ -382,9 +386,11 @@ namespace NWOS.DesktopShell.Ui
                 SearchBox.Focus();
                 SearchBox.CaretIndex = SearchBox.Text.Length;
             };
+#if NWOS_INTERNAL_BUILD
             CenterMasterFlyout.ConsoleActionRequested = ExecuteWhitelistedConsoleActionAsync;
             CenterMasterFlyout.ConsoleTextCommandRequested = TryHandleCallChatCommand;
             CenterMasterFlyout.ChatMessageRequested = SendConsoleChatMessageAsync;
+#endif
             CenterMasterFlyout.BoxMessageRequested = (action, payload) =>
                 _cardinal.CallAsync(
                     DesktopShellId,
@@ -763,6 +769,7 @@ namespace NWOS.DesktopShell.Ui
             }
         }
 
+#if NWOS_INTERNAL_BUILD
         private bool TryHandleCallChatCommand(string? rawInput)
         {
             string text = (rawInput ?? string.Empty).Trim();
@@ -912,6 +919,7 @@ namespace NWOS.DesktopShell.Ui
                     $"{description} fehlgeschlagen: {ex.Message}");
             }
         }
+#endif
 
         #region App-Hub Initialisierung, Persistenz & Prozess-Tracking
 

@@ -69,7 +69,7 @@
                                       Padding="20,18"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel>
+                            <StackPanel x:Name="MenuContentStackPanel">
                                 <Grid Margin="2,0,2,14">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -146,7 +146,8 @@
                                                        FontSize="12"
                                                        FontWeight="SemiBold"
                                                        Margin="0,0,0,5" />
-                                            <TextBlock Text="/help  —  Befehlsübersicht&#x0a;/admin access &lt;code&gt;  —  Funktionskanal öffnen&#x0a;Cardinal: /workspace auto · /review &lt;ID&gt; · ANWENDEN &lt;ID&gt;"
+                                            <TextBlock x:Name="CommandHelpText"
+                                                       Text="/help  —  Befehlsübersicht anzeigen"
                                                        Foreground="#C5D5E8"
                                                        FontSize="11"
                                                        TextWrapping="Wrap" />
@@ -196,191 +197,6 @@
                                             Click="EmergencyBackup_Click"
                                             Style="{StaticResource TaskbarButtonStyle}" />
                                 </StackPanel>
-
-                                <Border x:Name="CardinalAdminConsolePanel"
-                                        Visibility="Collapsed"
-                                        Margin="0,4,0,12"
-                                        Padding="10"
-                                        Background="#E6141821"
-                                        BorderBrush="#2E3A52"
-                                        BorderThickness="1"
-                                        CornerRadius="8">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,8">
-                                            <TextBlock Text="CARDINAL // FUNKTIONSKANAL"
-                                                       Foreground="#60A5FA"
-                                                       FontSize="11"
-                                                       FontWeight="Bold"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock x:Name="ConsoleChatTargetTextBlock"
-                                                       Text="Befehle oder /call Alya|Alice|Cardinal"
-                                                       DockPanel.Dock="Right"
-                                                       Foreground="#9CA3AF"
-                                                       FontSize="10"
-                                                       VerticalAlignment="Center" />
-                                        </DockPanel>
-
-                                        <Border Background="#0D1017"
-                                                BorderBrush="#1F2937"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Padding="8">
-                                            <ScrollViewer x:Name="CardinalConsoleScrollViewer"
-                                                          Height="220"
-                                                          VerticalScrollBarVisibility="Auto">
-                                                <ItemsControl x:Name="CardinalConsoleMessagesControl">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border Margin="0,0,0,6"
-                                                                    Padding="7,5"
-                                                                    Background="#181E2A"
-                                                                    CornerRadius="5">
-                                                                <StackPanel>
-                                                                    <TextBlock Text="{Binding Sender}"
-                                                                               Foreground="#93C5FD"
-                                                                               FontSize="10"
-                                                                               FontWeight="SemiBold" />
-                                                                    <TextBlock Text="{Binding Message}"
-                                                                               Foreground="#F3F4F6"
-                                                                               FontSize="11"
-                                                                               TextWrapping="Wrap"
-                                                                               Margin="0,2,0,0" />
-                                                                </StackPanel>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </ScrollViewer>
-                                        </Border>
-
-                                        <Grid Margin="0,8,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBox x:Name="CardinalCommandInputBox"
-                                                     Grid.Column="0"
-                                                     Padding="7,5"
-                                                     FontSize="11"
-                                                     Background="#1B2230"
-                                                     Foreground="#F9FAFB"
-                                                     CaretBrush="#60A5FA"
-                                                     BorderBrush="#334155"
-                                                     TextChanged="CardinalCommandInputBox_TextChanged"
-                                                     PreviewKeyDown="CardinalCommandInputBox_PreviewKeyDown"
-                                                     KeyDown="CardinalCommandInputBox_KeyDown"
-                                                     ToolTip="Chat-Nachricht senden oder / für alle Befehle" />
-                                            <Button Grid.Column="1"
-                                                    Content="Ausführen"
-                                                    Margin="6,0,0,0"
-                                                    Padding="10,5"
-                                                    FontSize="11"
-                                                    Click="SendCardinalCommand_Click"
-                                                    Style="{StaticResource TaskbarButtonStyle}" />
-                                        </Grid>
-
-                                        <Border x:Name="CommandSuggestionPanel"
-                                                Visibility="Collapsed"
-                                                Margin="0,6,0,0"
-                                                Background="#0D1017"
-                                                BorderBrush="#334155"
-                                                BorderThickness="1"
-                                                CornerRadius="6">
-                                            <ListBox x:Name="CommandSuggestionList"
-                                                     MaxHeight="170"
-                                                     Background="Transparent"
-                                                     BorderThickness="0"
-                                                     Foreground="#F3F4F6"
-                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                     PreviewMouseLeftButtonUp="CommandSuggestionList_PreviewMouseLeftButtonUp">
-                                                <ListBox.ItemContainerStyle>
-                                                    <Style TargetType="ListBoxItem">
-                                                        <Setter Property="Padding" Value="6,4" />
-                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                                        <Setter Property="Background" Value="Transparent" />
-                                                        <Setter Property="Template">
-                                                            <Setter.Value>
-                                                                <ControlTemplate TargetType="ListBoxItem">
-                                                                    <Border x:Name="ItemBorder"
-                                                                            Background="{TemplateBinding Background}"
-                                                                            Padding="{TemplateBinding Padding}">
-                                                                        <ContentPresenter />
-                                                                    </Border>
-                                                                    <ControlTemplate.Triggers>
-                                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#18283C" />
-                                                                        </Trigger>
-                                                                        <Trigger Property="IsSelected" Value="True">
-                                                                            <Setter TargetName="ItemBorder" Property="Background" Value="#1E3A5F" />
-                                                                        </Trigger>
-                                                                    </ControlTemplate.Triggers>
-                                                                </ControlTemplate>
-                                                            </Setter.Value>
-                                                        </Setter>
-                                                    </Style>
-                                                </ListBox.ItemContainerStyle>
-                                                <ListBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <StackPanel>
-                                                            <TextBlock Text="{Binding Command}"
-                                                                       Foreground="#93C5FD"
-                                                                       FontFamily="Consolas"
-                                                                       FontSize="11"
-                                                                       TextWrapping="Wrap" />
-                                                            <TextBlock Text="{Binding Description}"
-                                                                       Foreground="#9CA3AF"
-                                                                       FontSize="10"
-                                                                       TextWrapping="Wrap" />
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ListBox.ItemTemplate>
-                                            </ListBox>
-                                        </Border>
-
-                                        <UniformGrid Columns="4" Margin="0,6,0,0">
-                                            <Button Content="Status" Tag="status" Margin="2"
-                                                    Click="ConsoleQuickAction_Click"
-                                                    Style="{StaticResource TaskbarButtonStyle}" />
-                                            <Button Content="Ereignisse" Tag="events" Margin="2"
-                                                    Click="ConsoleQuickAction_Click"
-                                                    Style="{StaticResource TaskbarButtonStyle}" />
-                                            <Button Content="Scan" Tag="scan" Margin="2"
-                                                    Click="ConsoleQuickAction_Click"
-                                                    Style="{StaticResource TaskbarButtonStyle}" />
-                                            <Button Content="Schließen" Tag="hide" Margin="2"
-                                                    Click="ConsoleQuickAction_Click"
-                                                    Style="{StaticResource TaskbarButtonStyle}" />
-                                        </UniformGrid>
-
-                                        <Border x:Name="SafeWorkspaceTestPanel"
-                                                Visibility="Collapsed"
-                                                Margin="0,8,0,0"
-                                                Padding="8"
-                                                Background="#1A2A1F"
-                                                BorderBrush="#22C55E"
-                                                BorderThickness="1"
-                                                CornerRadius="6">
-                                            <StackPanel>
-                                                <TextBlock Text="Safe-Workspace-Veröffentlichung"
-                                                           Foreground="#86EFAC"
-                                                           FontSize="11"
-                                                           FontWeight="SemiBold" />
-                                                <TextBlock x:Name="SafeWorkspaceTestInfoTextBlock"
-                                                           Foreground="#D1FAE5"
-                                                           FontSize="10"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,3,0,6" />
-                                                <Button x:Name="SafeWorkspaceTestButton"
-                                                        Content="Feature im Safe Workspace testen"
-                                                        Height="34"
-                                                        Click="SafeWorkspaceTest_Click"
-                                                        Background="#14532D"
-                                                        Foreground="#DCFCE7"
-                                                        BorderBrush="#22C55E" />
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
 
                                 <Separator Margin="2,0,2,10" />
                                 <UniformGrid Columns="2">

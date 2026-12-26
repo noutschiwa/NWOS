@@ -11,6 +11,7 @@ internal static class ChatCommandCatalog
     public const string BlockedMessage =
         "Funktion ist noch blockiert. Bitte warte bis zur NWE-Ablössung am ende von VPT5 wir danken für ihre geduld.";
 
+#if NWOS_INTERNAL_BUILD
     public static IReadOnlyList<ChatCommandInfo> AdminConsoleCommands { get; } = new ChatCommandInfo[]
     {
         new("/help", "Befehlsübersicht anzeigen"),
@@ -50,6 +51,7 @@ internal static class ChatCommandCatalog
             new ChatCommandInfo("/nwos <Auftrag>", "NWOS-Entwicklungsauftrag an Marc"),
         })
         .ToArray();
+#endif
 
     public static IReadOnlyList<ChatCommandInfo> Filter(
         IReadOnlyList<ChatCommandInfo> commands,

@@ -136,8 +136,16 @@ public partial class AlyaChatWindow : Window
 
         var isBlockedMode = _mode == AiConversationMemory.MarcMode
             || _mode == AiConversationMemory.JointMode;
+#if NWOS_INTERNAL_BUILD
+        IReadOnlyList<ChatCommandInfo> slashCommands = ChatCommandCatalog.CaiSlashCommands;
+#else
+        IReadOnlyList<ChatCommandInfo> slashCommands = new[]
+        {
+            new ChatCommandInfo("/nwos <Auftrag>", "NWOS-Entwicklungsauftrag an Marc"),
+        };
+#endif
         var matches = isBlockedMode
-            ? ChatCommandCatalog.Filter(ChatCommandCatalog.CaiSlashCommands, ChatInputTextBox.Text)
+            ? ChatCommandCatalog.Filter(slashCommands, ChatInputTextBox.Text)
             : Array.Empty<ChatCommandInfo>();
         _commandSuggestions.Clear();
         foreach (var match in matches)

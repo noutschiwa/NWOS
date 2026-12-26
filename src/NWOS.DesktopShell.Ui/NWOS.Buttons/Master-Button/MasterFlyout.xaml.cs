@@ -12,6 +12,7 @@ using NWOS.Core;
 
 namespace NWOS.DesktopShell.Ui.Button;
 
+#if NWOS_INTERNAL_BUILD
 public enum AllowedConsoleAction
 {
     None,
@@ -20,6 +21,7 @@ public enum AllowedConsoleAction
     AliceScan,
     HideConsole
 }
+#endif
 
 public partial class MasterFlyout : UserControl
 {
@@ -28,21 +30,35 @@ public partial class MasterFlyout : UserControl
     private const double MenuHeightLimit = 760;
     private const double ScreenMargin = 12;
 
+    private bool _settingsPanelOpen;
+    private bool _updateInProgress;
+    private bool _emergencyBackupInProgress;
+#if NWOS_INTERNAL_BUILD
     private readonly ObservableCollection<ConsoleEntry> _consoleMessages = new();
     private readonly ObservableCollection<ChatCommandInfo> _commandSuggestions = new();
     private bool _consoleInitialized;
     private bool _suppressCommandSuggestions;
-    private bool _settingsPanelOpen;
-    private bool _updateInProgress;
-    private bool _emergencyBackupInProgress;
     private string? _activeChatTarget;
     private string? _pendingSafeFeatureId;
+    private Border CardinalAdminConsolePanel = null!;
+    private TextBlock ConsoleChatTargetTextBlock = null!;
+    private ScrollViewer CardinalConsoleScrollViewer = null!;
+    private ItemsControl CardinalConsoleMessagesControl = null!;
+    private TextBox CardinalCommandInputBox = null!;
+    private Border CommandSuggestionPanel = null!;
+    private ListBox CommandSuggestionList = null!;
+    private Border SafeWorkspaceTestPanel = null!;
+    private TextBlock SafeWorkspaceTestInfoTextBlock = null!;
+    private System.Windows.Controls.Button SafeWorkspaceTestButton = null!;
+#endif
 
     public event Action<string>? SearchRequested;
     public event Action? EngineConnectRequested;
+#if NWOS_INTERNAL_BUILD
     public Func<AllowedConsoleAction, Task>? ConsoleActionRequested { get; set; }
     public Func<string, bool>? ConsoleTextCommandRequested { get; set; }
     public Func<string, string, Task<string>>? ChatMessageRequested { get; set; }
+#endif
     public event Action? BoxAppearanceChanged;
     public event Action? WidgetsChanged;
 
@@ -66,13 +82,20 @@ public partial class MasterFlyout : UserControl
         set => NwosSettingsPanel.WidgetMessageError = value;
     }
 
+#if NWOS_INTERNAL_BUILD
     private sealed record ConsoleEntry(string Sender, string Message);
+#endif
 
     public MasterFlyout()
     {
         InitializeComponent();
-        CardinalConsoleMessagesControl.ItemsSource = _consoleMessages;
-        CommandSuggestionList.ItemsSource = _commandSuggestions;
+#if NWOS_INTERNAL_BUILD
+        InitializeAdminConsoleUi();
+        CommandHelpText.Text =
+            "/help  —  Befehlsübersicht anzeigen\n" +
+            "/admin open  —  Funktionskanal öffnen\n" +
+            "Cardinal: /workspace auto · /review <ID> · ANWENDEN <ID>";
+#endif
         NwosSettingsPanel.ConfigurationChanged += ApplyFlyoutSettings;
         NwosSettingsPanel.BackRequested += (_, _) => HideSettingsPanel();
         NwosSettingsPanel.BoxAppearanceChanged += () => BoxAppearanceChanged?.Invoke();
@@ -262,6 +285,7 @@ public partial class MasterFlyout : UserControl
                 return;
             }
 
+#if NWOS_INTERNAL_BUILD
             if (TryUnlockConsole(query))
             {
                 MasterSearchBox.Clear();
@@ -278,9 +302,16 @@ public partial class MasterFlyout : UserControl
 
                 return;
             }
+#endif
 
             CommandHelpPanel.Visibility = Visibility.Visible;
-            CommandHelpStatus.Text = "Code ungültig oder Befehl unbekannt. Verwende /help für die Übersicht.";
+#if NWOS_INTERNAL_BUILD
+            CommandHelpStatus.Text = IsAdminOpenCommand(query)
+                ? "Zugriff verweigert: Diese IP-Adresse ist nicht für den Admin-Bereich freigegeben."
+                : "Befehl unbekannt. Verwende /help für die Übersicht.";
+#else
+            CommandHelpStatus.Text = "Befehl unbekannt. Verwende /help für die Übersicht.";
+#endif
             CommandHelpStatus.Visibility = Visibility.Visible;
             return;
         }
@@ -290,16 +321,266 @@ public partial class MasterFlyout : UserControl
         SearchRequested?.Invoke(query);
     }
 
+#if NWOS_INTERNAL_BUILD
+    private static SolidColorBrush ConsoleColorBrush(string value) =>
+        new((Color)ColorConverter.ConvertFromString(value));
+
+    private static DataTemplate CreateConsoleMessageTemplate()
+    {
+        var stack = new FrameworkElementFactory(typeof(StackPanel));
+        var sender = new FrameworkElementFactory(typeof(TextBlock));
+        sender.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ConsoleEntry.Sender)));
+        sender.SetValue(TextBlock.ForegroundProperty, ConsoleColorBrush("#93C5FD"));
+        sender.SetValue(TextBlock.FontSizeProperty, 10d);
+        sender.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+
+        var message = new FrameworkElementFactory(typeof(TextBlock));
+        message.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ConsoleEntry.Message)));
+        message.SetValue(TextBlock.ForegroundProperty, ConsoleColorBrush("#F3F4F6"));
+        message.SetValue(TextBlock.FontSizeProperty, 11d);
+        message.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        message.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 0));
+
+        stack.AppendChild(sender);
+        stack.AppendChild(message);
+
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 6));
+        border.SetValue(Border.PaddingProperty, new Thickness(7, 5, 7, 5));
+        border.SetValue(Border.BackgroundProperty, ConsoleColorBrush("#181E2A"));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+        border.AppendChild(stack);
+
+        return new DataTemplate(typeof(ConsoleEntry)) { VisualTree = border };
+    }
+
+    private static DataTemplate CreateCommandSuggestionTemplate()
+    {
+        var stack = new FrameworkElementFactory(typeof(StackPanel));
+        var command = new FrameworkElementFactory(typeof(TextBlock));
+        command.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ChatCommandInfo.Command)));
+        command.SetValue(TextBlock.ForegroundProperty, ConsoleColorBrush("#93C5FD"));
+        command.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
+        command.SetValue(TextBlock.FontSizeProperty, 11d);
+        command.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+
+        var description = new FrameworkElementFactory(typeof(TextBlock));
+        description.SetBinding(
+            TextBlock.TextProperty,
+            new System.Windows.Data.Binding(nameof(ChatCommandInfo.Description)));
+        description.SetValue(TextBlock.ForegroundProperty, ConsoleColorBrush("#9CA3AF"));
+        description.SetValue(TextBlock.FontSizeProperty, 10d);
+        description.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+
+        stack.AppendChild(command);
+        stack.AppendChild(description);
+        return new DataTemplate(typeof(ChatCommandInfo)) { VisualTree = stack };
+    }
+
+    private void InitializeAdminConsoleUi()
+    {
+        CardinalAdminConsolePanel = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 4, 0, 12),
+            Padding = new Thickness(10),
+            Background = ConsoleColorBrush("#E6141821"),
+            BorderBrush = ConsoleColorBrush("#2E3A52"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8)
+        };
+
+        var root = new StackPanel();
+        CardinalAdminConsolePanel.Child = root;
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var title = new TextBlock
+        {
+            Text = "CARDINAL // FUNKTIONSKANAL",
+            Foreground = ConsoleColorBrush("#60A5FA"),
+            FontSize = 11,
+            FontWeight = FontWeights.Bold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        ConsoleChatTargetTextBlock = new TextBlock
+        {
+            Text = "Befehle oder /call Alya|Alice|Cardinal",
+            Foreground = ConsoleColorBrush("#9CA3AF"),
+            FontSize = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        DockPanel.SetDock(ConsoleChatTargetTextBlock, Dock.Right);
+        header.Children.Add(ConsoleChatTargetTextBlock);
+        header.Children.Add(title);
+        root.Children.Add(header);
+
+        CardinalConsoleMessagesControl = new ItemsControl
+        {
+            ItemTemplate = CreateConsoleMessageTemplate()
+        };
+        CardinalConsoleScrollViewer = new ScrollViewer
+        {
+            Height = 220,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = CardinalConsoleMessagesControl
+        };
+        root.Children.Add(new Border
+        {
+            Background = ConsoleColorBrush("#0D1017"),
+            BorderBrush = ConsoleColorBrush("#1F2937"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(8),
+            Child = CardinalConsoleScrollViewer
+        });
+
+        var inputGrid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        CardinalCommandInputBox = new TextBox
+        {
+            Padding = new Thickness(7, 5, 7, 5),
+            FontSize = 11,
+            Background = ConsoleColorBrush("#1B2230"),
+            Foreground = ConsoleColorBrush("#F9FAFB"),
+            CaretBrush = ConsoleColorBrush("#60A5FA"),
+            BorderBrush = ConsoleColorBrush("#334155"),
+            ToolTip = "Chat-Nachricht senden oder / für alle Befehle"
+        };
+        CardinalCommandInputBox.TextChanged += CardinalCommandInputBox_TextChanged;
+        CardinalCommandInputBox.PreviewKeyDown += CardinalCommandInputBox_PreviewKeyDown;
+        CardinalCommandInputBox.KeyDown += CardinalCommandInputBox_KeyDown;
+        Grid.SetColumn(CardinalCommandInputBox, 0);
+        inputGrid.Children.Add(CardinalCommandInputBox);
+
+        var executeButton = new System.Windows.Controls.Button
+        {
+            Content = "Ausführen",
+            Margin = new Thickness(6, 0, 0, 0),
+            Padding = new Thickness(10, 5, 10, 5),
+            FontSize = 11
+        };
+        executeButton.SetResourceReference(FrameworkElement.StyleProperty, "TaskbarButtonStyle");
+        executeButton.Click += SendCardinalCommand_Click;
+        Grid.SetColumn(executeButton, 1);
+        inputGrid.Children.Add(executeButton);
+        root.Children.Add(inputGrid);
+
+        CommandSuggestionList = new ListBox
+        {
+            MaxHeight = 170,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = ConsoleColorBrush("#F3F4F6"),
+            ItemTemplate = CreateCommandSuggestionTemplate()
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(CommandSuggestionList, ScrollBarVisibility.Disabled);
+        CommandSuggestionList.PreviewMouseLeftButtonUp += CommandSuggestionList_PreviewMouseLeftButtonUp;
+        CommandSuggestionPanel = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 6, 0, 0),
+            Background = ConsoleColorBrush("#0D1017"),
+            BorderBrush = ConsoleColorBrush("#334155"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Child = CommandSuggestionList
+        };
+        root.Children.Add(CommandSuggestionPanel);
+
+        var quickActions = new System.Windows.Controls.Primitives.UniformGrid
+        {
+            Columns = 4,
+            Margin = new Thickness(0, 6, 0, 0)
+        };
+        foreach (var (content, tag) in new[]
+                 {
+                     ("Status", "status"),
+                     ("Ereignisse", "events"),
+                     ("Scan", "scan"),
+                     ("Schließen", "hide")
+                 })
+        {
+            var actionButton = new System.Windows.Controls.Button
+            {
+                Content = content,
+                Tag = tag,
+                Margin = new Thickness(2)
+            };
+            actionButton.SetResourceReference(FrameworkElement.StyleProperty, "TaskbarButtonStyle");
+            actionButton.Click += ConsoleQuickAction_Click;
+            quickActions.Children.Add(actionButton);
+        }
+        root.Children.Add(quickActions);
+
+        var safePanelContent = new StackPanel();
+        safePanelContent.Children.Add(new TextBlock
+        {
+            Text = "Safe-Workspace-Veröffentlichung",
+            Foreground = ConsoleColorBrush("#86EFAC"),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold
+        });
+        SafeWorkspaceTestInfoTextBlock = new TextBlock
+        {
+            Foreground = ConsoleColorBrush("#D1FAE5"),
+            FontSize = 10,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 3, 0, 6)
+        };
+        safePanelContent.Children.Add(SafeWorkspaceTestInfoTextBlock);
+        SafeWorkspaceTestButton = new System.Windows.Controls.Button
+        {
+            Content = "Feature im Safe Workspace testen",
+            Height = 34,
+            Background = ConsoleColorBrush("#14532D"),
+            Foreground = ConsoleColorBrush("#DCFCE7"),
+            BorderBrush = ConsoleColorBrush("#22C55E")
+        };
+        SafeWorkspaceTestButton.Click += SafeWorkspaceTest_Click;
+        safePanelContent.Children.Add(SafeWorkspaceTestButton);
+        SafeWorkspaceTestPanel = new Border
+        {
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 8, 0, 0),
+            Padding = new Thickness(8),
+            Background = ConsoleColorBrush("#1A2A1F"),
+            BorderBrush = ConsoleColorBrush("#22C55E"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Child = safePanelContent
+        };
+        root.Children.Add(SafeWorkspaceTestPanel);
+
+        CardinalConsoleMessagesControl.ItemsSource = _consoleMessages;
+        CommandSuggestionList.ItemsSource = _commandSuggestions;
+
+        var insertionIndex = MenuContentStackPanel.Children.IndexOf(PinnedActionsPanel);
+        if (insertionIndex >= 0)
+        {
+            MenuContentStackPanel.Children.Insert(insertionIndex + 1, CardinalAdminConsolePanel);
+        }
+        else
+        {
+            MenuContentStackPanel.Children.Add(CardinalAdminConsolePanel);
+        }
+    }
+
+    private static bool IsAdminOpenCommand(string command)
+    {
+        return string.Equals(command.Trim(), "/admin open", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool TryUnlockConsole(string command)
     {
-        const string prefix = "/admin access ";
-        if (!command.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        if (!IsAdminOpenCommand(command))
         {
             return false;
         }
 
-        var suppliedCode = command[prefix.Length..].Trim();
-        return AdminAccessStore.VerifyCode(suppliedCode);
+        // IP-Sperre: Nur die eigene (erlaubte) IP des Rechners kommt in den
+        // Admin-Bereich. Alle fremden IPs werden blockiert.
+        return AdminAccessStore.IsLocalMachineAllowed();
     }
 
     private void ShowConsole()
@@ -347,7 +628,7 @@ public partial class MasterFlyout : UserControl
             "status" or "alya" or "alya.status" => AllowedConsoleAction.AlyaStatus,
             "events" or "alice.events" => AllowedConsoleAction.AliceEvents,
             "scan" or "alice.scan" or "sicherheits-scan" => AllowedConsoleAction.AliceScan,
-            "hide" or "close" or "/hide" => AllowedConsoleAction.HideConsole,
+            "hide" or "close" or "/hide" or "/admin open" => AllowedConsoleAction.HideConsole,
             _ => AllowedConsoleAction.None
         };
     }
@@ -510,6 +791,7 @@ public partial class MasterFlyout : UserControl
             SafeWorkspaceTestButton.IsEnabled = true;
         }
     }
+#endif
 
     private async void EmergencyBackup_Click(object sender, RoutedEventArgs e)
     {
@@ -593,6 +875,7 @@ public partial class MasterFlyout : UserControl
         }
     }
 
+#if NWOS_INTERNAL_BUILD
     private void CardinalCommandInputBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         UpdateCommandSuggestions();
@@ -730,6 +1013,7 @@ public partial class MasterFlyout : UserControl
             await ExecuteConsoleInputAsync(command);
         }
     }
+#endif
 
     private void PcSettings_Click(object sender, RoutedEventArgs e)
     {

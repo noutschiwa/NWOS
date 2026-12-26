@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace NWOS.Core;
 
 /// <summary>
-/// NWOS version number in the form <c>VPT4 1.2.11.6</c>:
+/// NWOS version number in the form <c>VPT4 1.2.11.10</c>:
 /// prototype number, update, sub-update, admin and bug-fix version.
 /// </summary>
 public sealed record NwosVersion(
@@ -14,7 +14,7 @@ public sealed record NwosVersion(
     int AdminNumber,
     int BugFixNumber) : IComparable<NwosVersion>
 {
-    public const string CurrentText = "VPT4 1.2.11.6";
+    public const string CurrentText = "VPT4 1.2.11.10";
 
     private static readonly Regex ExactPattern = new(
         @"^\s*VPT(?<proto>\d+)[\s-]+(?<update>\d+)\.(?<under>\d+)\.(?<admin>\d+)\.(?<fix>\d+)\s*$",

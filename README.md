@@ -1,6 +1,6 @@
 # NWOS VPT4
 
-NWOS ist das Projekt für ein zukünftiges Betriebssystem. **VPT** steht für *Versions-Prototyp*. Die aktuelle Version **VPT4** (1.2.11.6) ist eine Windows-Desktop-Oberfläche in Entwicklung und noch kein eigenständiges Betriebssystem.
+NWOS ist das Projekt für ein zukünftiges Betriebssystem. **VPT** steht für *Versions-Prototyp*. Die aktuelle Version **VPT4** (1.2.11.10) ist eine Windows-Desktop-Oberfläche in Entwicklung und noch kein eigenständiges Betriebssystem.
 
 ## Neu in VPT4
 
