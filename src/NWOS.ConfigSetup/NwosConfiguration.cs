@@ -21,6 +21,13 @@ public sealed class NwosConfiguration
     public string MasterFlyoutAccent { get; set; } = "Blue";
     public int MaxBackupCount { get; set; } = 5;
     public bool ShowMasterFlyoutBackground { get; set; } = true;
+
+    /// <summary>
+    /// Standardmaessig deaktiviert. Aktiviert die NWOS-Login-Integration beim
+    /// Systemstart (reversible Pro-Benutzer-Shell-Integration, Windows-Login
+    /// bleibt als Notfallweg erhalten).
+    /// </summary>
+    public bool BootWithNwos { get; set; }
     public string? DesktopBackgroundImagePath { get; set; }
     public string? MasterFlyoutBackgroundImagePath { get; set; }
     public string? MasterButtonLogoImagePath { get; set; }

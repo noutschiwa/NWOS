@@ -281,6 +281,15 @@
                         Padding="12,0"
                         Margin="0,0,0,6"
                         Click="AiCategory_Click" />
+                <Button x:Name="BootCategoryButton"
+                        Content="Boot"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        VerticalContentAlignment="Center"
+                        Height="40"
+                        Padding="12,0"
+                        Margin="0,0,0,6"
+                        Click="BootCategory_Click" />
             </StackPanel>
 
             <ScrollViewer Grid.Column="1"
@@ -316,6 +325,17 @@
                         <CheckBox x:Name="SystemCenterCheckBox" Margin="0,5">
                             <TextBlock Text="System Center" TextWrapping="Wrap" />
                         </CheckBox>
+                        <CheckBox x:Name="BootWithNwosCheckBox"
+                                  Margin="0,10,0,0"
+                                  Checked="BootWithNwosCheckBox_Changed"
+                                  Unchecked="BootWithNwosCheckBox_Changed">
+                            <TextBlock Text="Boot with NWOS" TextWrapping="Wrap" />
+                        </CheckBox>
+                        <TextBlock x:Name="BootWithNwosHint"
+                                   TextWrapping="Wrap"
+                                   Foreground="#9CA3AF"
+                                   FontSize="11"
+                                   Margin="0,3,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <TextBlock Text="Aufbewahrte Backups (Versionierung/Emergency):"
                                        Foreground="#D5E8FA"
@@ -937,6 +957,162 @@
                                    Foreground="#9CA3AF"
                                    FontSize="11"
                                    Margin="0,8,0,0" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="BootSettingsPage" Visibility="Collapsed">
+                        <TextBlock Text="Boot"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   Foreground="#7DD3FC"
+                                   Margin="0,0,0,10" />
+                        <TextBlock Text="NWOS-Login, Passwortwiederherstellung und automatischer Systemstart. Die regulaere Windows-Anmeldung bleibt als Notfallweg erhalten."
+                                   TextWrapping="Wrap"
+                                   Foreground="#9CA3AF"
+                                   FontSize="11"
+                                   Margin="0,0,0,12" />
+
+                        <Border Background="#B11B2636"
+                                BorderBrush="#506AADE4"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="12,10"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Password Setup"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#EAF5FF"
+                                           Margin="0,0,0,4" />
+                                <TextBlock Text="E-Mail-Adresse (nur fuer die Passwortwiederherstellung) und NWOS-Login-Passwort festlegen. Das Passwort wird nie im Klartext gespeichert."
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,0,0,8" />
+                                <TextBlock Text="E-Mail-Adresse" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                <TextBox x:Name="BootEmailTextBox" Margin="0,0,0,8" />
+                                <TextBlock Text="Passwort (mind. 8 Zeichen, Buchstabe + Ziffer)" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                <PasswordBox x:Name="BootPasswordInput" Margin="0,0,0,8" />
+                                <TextBlock Text="Passwort bestaetigen" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                <PasswordBox x:Name="BootPasswordConfirmInput" Margin="0,0,0,10" />
+                                <Button x:Name="SaveBootPasswordButton"
+                                        Content="Password Setup speichern"
+                                        HorizontalAlignment="Left"
+                                        Padding="12,6"
+                                        Click="SaveBootPassword_Click" />
+                                <TextBlock x:Name="BootPasswordStatusText"
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#B11B2636"
+                                BorderBrush="#506AADE4"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="12,10"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Password Recovery"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#EAF5FF"
+                                           Margin="0,0,0,4" />
+                                <TextBlock Text="Im NWOS-Login-Bildschirm fordert 'Reset Password' einen zufaelligen, 10 Minuten gueltigen Einmal-Code per E-Mail an. Hier wird der SMTP-Versand konfiguriert."
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,0,0,8" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="90" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="SMTP-Server" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                        <TextBox x:Name="SmtpHostTextBox" Margin="0,0,0,8" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Port" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                        <TextBox x:Name="SmtpPortTextBox" Text="587" Margin="0,0,0,8" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Benutzername (optional)" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                <TextBox x:Name="SmtpUserTextBox" Margin="0,0,0,8" />
+                                <TextBlock Text="SMTP-Passwort (leer lassen zum Beibehalten)" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                <PasswordBox x:Name="SmtpPasswordInput" Margin="0,0,0,8" />
+                                <TextBlock Text="Absender-Adresse (optional)" Foreground="#D5E8FA" FontSize="11" Margin="0,0,0,3" />
+                                <TextBox x:Name="SmtpFromTextBox" Margin="0,0,0,8" />
+                                <CheckBox x:Name="SmtpSslCheckBox" Content="SSL/TLS verwenden" Margin="0,0,0,8" IsChecked="True" />
+                                <Button x:Name="SaveSmtpButton"
+                                        Content="SMTP speichern"
+                                        HorizontalAlignment="Left"
+                                        Padding="12,6"
+                                        Click="SaveSmtp_Click" />
+                                <TextBlock x:Name="SmtpStatusText"
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#B11B2636"
+                                BorderBrush="#506AADE4"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="12,10"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="LoginWithoutPasswordCheckBox"
+                                          Content="Login without Password"
+                                          Foreground="#EAF5FF"
+                                          FontWeight="SemiBold"
+                                          Margin="0,0,0,4"
+                                          Click="LoginWithoutPasswordCheckBox_Click" />
+                                <TextBlock Text="Deaktiviert die lokale Passwortabfrage, loescht das bisherige NWOS-Passwort und meldet beim Systemstart automatisch an. Das Windows-Kontopasswort wird dabei nicht veraendert."
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11" />
+                                <TextBlock x:Name="LoginWithoutPasswordStatusText"
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#B11B2636"
+                                BorderBrush="#506AADE4"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="12,10">
+                            <StackPanel>
+                                <TextBlock Text="Clear"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="#EAF5FF"
+                                           Margin="0,0,0,4" />
+                                <TextBlock Text="Loescht E-Mail-Adresse, NWOS-Passwort und Wiederherstellungscodes, deaktiviert Login without Password und Boot with NWOS und stellt die Windows-Anmeldung wieder her. Danach muss alles neu eingerichtet werden."
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,0,0,8" />
+                                <Button x:Name="ClearBootButton"
+                                        Content="Clear"
+                                        HorizontalAlignment="Left"
+                                        Padding="12,6"
+                                        Click="ClearBoot_Click" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="BootStatusText"
+                                   TextWrapping="Wrap"
+                                   Foreground="#86EFAC"
+                                   FontSize="11"
+                                   Margin="0,10,0,0" />
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

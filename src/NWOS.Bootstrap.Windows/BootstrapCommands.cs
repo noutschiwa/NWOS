@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.IO;
+using NWOS.BootLogin;
+using NWOS.ConfigSetup;
 using NWOS.Host;
 using NWOS.Ipc;
 using NWOS.SafeWorkspace;
@@ -31,7 +34,8 @@ public static class BootstrapCommands
 
         return command switch
         {
-            "run" => await RunNormalAsync(args),
+            "run" or "--from-launcher" => await RunNormalAsync(args),
+            "boot-shell" or "--boot-shell" => await RunBootShellAsync(args),
             "shell-status" => await ShowShellStatusAsync(),
             "register-shell" => await RegisterShellAsync(),
             "restore-shell" => await RestoreShellAsync(),
@@ -42,7 +46,22 @@ public static class BootstrapCommands
         };
     }
 
-    private static async Task<int> RunNormalAsync(string[] args)
+    private static Task<int> RunNormalAsync(string[] args)
+    {
+        var fromLauncher = args.Any(arg => arg.Equals("--from-launcher", StringComparison.OrdinalIgnoreCase));
+        return RunStartupAsync(args, bootShell: false, fromLauncher: fromLauncher);
+    }
+
+    private static Task<int> RunBootShellAsync(string[] args)
+    {
+        return RunStartupAsync(
+            args.Where(arg => !arg.Equals("boot-shell", StringComparison.OrdinalIgnoreCase)
+                && !arg.Equals("--boot-shell", StringComparison.OrdinalIgnoreCase)).ToArray(),
+            bootShell: true,
+            fromLauncher: false);
+    }
+
+    private static async Task<int> RunStartupAsync(string[] args, bool bootShell, bool fromLauncher)
     {
         // Nur eine Cardinal-Instanz pro Windows-Benutzer: Autostart und
         // Start-Verknüpfung könnten sonst beide einen Kern starten (doppelte
@@ -61,12 +80,124 @@ public static class BootstrapCommands
             return 0;
         }
 
+        var bootService = new BootLoginService();
+        var startupState = bootService.GetStartupState();
+        var bootIntegrationActive = startupState != BootLoginStartupState.Disabled;
+
+        if (bootShell && !bootIntegrationActive)
+        {
+            // Die Shell zeigt noch auf NWOS, Boot with NWOS wurde aber deaktiviert.
+            // Sicherheitshalber Windows-Desktop wiederherstellen.
+            await RestoreWindowsLoginAsync(bootService.Store);
+            WindowsBootIntegration.StartExplorer();
+            Console.WriteLine("Boot with NWOS war nicht aktiv - regulaere Windows-Anmeldung wurde wiederhergestellt.");
+            return 0;
+        }
+
+        var startUiAfterLogin = bootShell || (fromLauncher && bootIntegrationActive);
+        if (bootIntegrationActive)
+        {
+            var authenticated = startupState switch
+            {
+                BootLoginStartupState.AutoLogin => true,
+                BootLoginStartupState.RequirePassword or BootLoginStartupState.BrokenConfiguration =>
+                    LoginWindow.RunDialog(bootService),
+                _ => false,
+            };
+
+            if (!authenticated)
+            {
+                await RestoreWindowsLoginAsync(bootService.Store);
+                WindowsBootIntegration.StartExplorer();
+                Console.WriteLine("NWOS-Anmeldung nicht abgeschlossen - regulaere Windows-Anmeldung wurde wiederhergestellt.");
+                return 0;
+            }
+        }
+
+        if (bootIntegrationActive)
+        {
+            // Die NWOS-UI ist eine Taskleisten-Shell und benoetigt den
+            // Explorer-Desktop fuer Hintergrundbild und Desktop-Symbole.
+            // Windows startet explorer.exe jedoch nicht automatisch, wenn eine
+            // alternative Shell (Boot with NWOS) registriert ist. Daher den
+            // Explorer nach erfolgreicher Anmeldung explizit starten und auf
+            // den Desktop warten, bevor das Hintergrundbild angewendet wird.
+            WindowsBootIntegration.StartExplorer();
+        }
+
+        if (startUiAfterLogin)
+        {
+            StartDesktopUi(authenticated: bootIntegrationActive);
+        }
+
+        if (bootIntegrationActive)
+        {
+            WindowsBootIntegration.WaitForExplorerDesktop();
+        }
+
         BackgroundWallpaper.Apply();
         var windowsExtensions = new WindowsExtensions(
             StatusProvider: new WmiSystemStatusProvider(),
             AutostartManager: new RegistryAutostartManager());
 
         return await HostComposition.RunAsync(args, windowsExtensions);
+    }
+
+    private static async Task RestoreWindowsLoginAsync(BootLoginStore store)
+    {
+        BootLoginService.RestoreWindowsLogin(store.ConfigDirectory);
+        try
+        {
+            var configStore = new ConfigStore(store.ConfigDirectory);
+            if (configStore.ConfigurationExists())
+            {
+                var configuration = await configStore.LoadAsync(CancellationToken.None);
+                if (configuration.BootWithNwos)
+                {
+                    configuration.BootWithNwos = false;
+                    await configStore.SaveAsync(configuration, CancellationToken.None);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("Boot-with-NWOS-Konfiguration konnte nicht aktualisiert werden: " + ex.Message);
+        }
+    }
+
+    private static void StartDesktopUi(bool authenticated)
+    {
+        var uiPath = Path.Combine(AppContext.BaseDirectory, "NWOS.DesktopShell.Ui.exe");
+        if (!File.Exists(uiPath))
+        {
+            Console.Error.WriteLine("NWOS.DesktopShell.Ui.exe wurde nicht gefunden: " + uiPath);
+            return;
+        }
+
+        if (Process.GetProcessesByName("NWOS.DesktopShell.Ui").Length > 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = uiPath,
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+            };
+            if (authenticated)
+            {
+                startInfo.Environment["NWOS_BOOT_AUTHENTICATED"] = "1";
+            }
+
+            Process.Start(startInfo);
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Console.Error.WriteLine("NWOS-UI konnte nicht gestartet werden: " + ex.Message);
+        }
     }
 
     private static ShellIntegration CreateShellIntegration()
@@ -116,8 +247,11 @@ public static class BootstrapCommands
         // Bewusst OHNE Bestätigungsabfrage: das ist der Notausgang, der
         // gerade dann funktionieren muss, wenn etwas schiefgelaufen ist.
         // Eine zusätzliche Hürde hier wäre kontraproduktiv zu Abschnitt 41.
+        var bootStore = new BootLoginStore();
+        await RestoreWindowsLoginAsync(bootStore);
         await CreateShellIntegration().RestoreDefaultShellAsync(CancellationToken.None);
-        Console.WriteLine("explorer.exe wurde als Standard-Shell wiederhergestellt. Wirksam ab dem nächsten Login.");
+        Console.WriteLine("explorer.exe wurde als Standard-Shell wiederhergestellt. Wirksam ab dem naechsten Login.");
+        Console.WriteLine("Boot with NWOS wurde deaktiviert; NWOS-Login-Daten bleiben erhalten.");
         return 0;
     }
 
@@ -243,6 +377,7 @@ public static class BootstrapCommands
               nwos-bootstrap [run]           NWOS normal starten (Standard ohne Argument)
               nwos-bootstrap shell-status    Zeigt, ob NWOS als Windows-Shell aktiv ist
               nwos-bootstrap register-shell  Registriert NWOS als Windows-Shell (mit Bestätigung)
+              nwos-bootstrap boot-shell      Startet NWOS als Windows-Shell (mit NWOS-Login)
               nwos-bootstrap restore-shell   Stellt explorer.exe als Shell wieder her
               nwos-bootstrap list-backups    Listet Emergency-Backups und deren Integrität
               nwos-bootstrap emergency-recover [--install-dir PATH] [--data-dir PATH] [--backup-id ID] [--no-restart] [--no-stop]

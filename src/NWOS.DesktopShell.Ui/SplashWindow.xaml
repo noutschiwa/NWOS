@@ -1,0 +1,41 @@
+<Window x:Class="NWOS.DesktopShell.Ui.SplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NWOS"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        WindowState="Maximized"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Background="Black"
+        KeyDown="OnKeyDown"
+        Loaded="OnLoaded"
+        Closed="OnClosed">
+    <Grid>
+        <MediaElement x:Name="VideoPlayer"
+                      LoadedBehavior="Manual"
+                      UnloadedBehavior="Stop"
+                      Stretch="UniformToFill"
+                      IsMuted="True"
+                      MediaOpened="OnMediaOpened"
+                      MediaEnded="OnMediaEnded"
+                      MediaFailed="OnMediaFailed" />
+        <Border x:Name="FallbackPanel"
+                Visibility="Visible"
+                Background="#0B0B0F">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="NWOS"
+                           Foreground="#F3F4F6"
+                           FontSize="56"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Wird geladen ..."
+                           Foreground="#9CA3AF"
+                           FontSize="20"
+                           Margin="0,12,0,0"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

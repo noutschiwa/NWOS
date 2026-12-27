@@ -235,7 +235,7 @@
                                            Margin="8,5,8,0"
                                            Foreground="#9FC4E8"
                                            FontSize="11"
-                                           Text="Lokale Version: VPT3 3.5.1.2" />
+                                           Text="Lokale Version: VPT4 1.4.1.1" />
                             </StackPanel>
                         </ScrollViewer>
                         <Border x:Name="SettingsPanelHost"

@@ -14,7 +14,7 @@ public sealed record NwosVersion(
     int AdminNumber,
     int BugFixNumber) : IComparable<NwosVersion>
 {
-    public const string CurrentText = "VPT4 1.2.11.10";
+    public const string CurrentText = "VPT4 1.4.1.1";
 
     private static readonly Regex ExactPattern = new(
         @"^\s*VPT(?<proto>\d+)[\s-]+(?<update>\d+)\.(?<under>\d+)\.(?<admin>\d+)\.(?<fix>\d+)\s*$",

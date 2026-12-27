@@ -29,6 +29,20 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\NWOS.Bootstrap.Windows\1227.mp4">
+      <Link>1227.mp4</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\CGUI\login screen\NWOS login screen.png">
+      <Link>CGUI\Login Screen\NWOS login screen.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NWOS.BootLogin\NWOS.BootLogin.csproj" />
     <ProjectReference Include="..\NWOS.ConfigSetup\NWOS.ConfigSetup.csproj" />
     <ProjectReference Include="..\NWOS.Contracts\NWOS.Contracts.csproj" />
     <ProjectReference Include="..\NWOS.Ipc\NWOS.Ipc.csproj" />

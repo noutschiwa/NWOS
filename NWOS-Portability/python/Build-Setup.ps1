@@ -3,6 +3,16 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+if (-not $dotnet -or -not (& $dotnet --list-sdks 2>$null)) {
+    $fallbackDotnet = "C:\Program Files (x86)\dotnet\dotnet.exe"
+    if (Test-Path -LiteralPath $fallbackDotnet) {
+        $dotnet = $fallbackDotnet
+    }
+}
+if (-not $dotnet) {
+    throw "No .NET SDK was found."
+}
 $sourceRoot = $PSScriptRoot
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $sourceRoot)
 $requirements = Join-Path $sourceRoot "requirements-build.txt"
@@ -28,14 +38,17 @@ try {
         @{ Project = "src\NWOS.DesktopShell.Ui\NWOS.DesktopShell.Ui.csproj"; Name = "Ui" }
     )) {
         $projectPath = Join-Path $repositoryRoot $component.Project
-        & dotnet publish $projectPath `
+        & $dotnet publish $projectPath `
             --configuration Release `
             --runtime win-x64 `
             --self-contained true `
             --output $applicationDirectory `
             --nologo `
             --verbosity quiet `
-            "-p:NWOS_IntermediateRoot=$intermediateRoot"
+            "-p:NWOS_IntermediateRoot=$intermediateRoot" `
+            "-p:PublishAot=false" `
+            "-p:PublishReadyToRun=false" `
+            "-p:PublishTrimmed=false"
         if ($LASTEXITCODE -ne 0) {
             throw "Publishing the full NWOS desktop component failed: $($component.Name)"
         }

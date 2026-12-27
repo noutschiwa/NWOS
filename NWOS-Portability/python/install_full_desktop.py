@@ -18,7 +18,7 @@ from local_ai_installer import find_installed_ollama, install_local_ai
 INSTALL_MARKER = "nwos-full-desktop.install.json"
 INSTALL_NAME = "NWOS Full Desktop"
 VERSION_FILENAME = "version.txt"
-DEFAULT_VERSION = "VPT4 1.2.11.10"
+DEFAULT_VERSION = "VPT4 1.4.1.1"
 
 
 def _local_data_directory() -> Path | None:
@@ -51,6 +51,9 @@ def _write_version_files(
         install_dir / VERSION_FILENAME,
         install_dir / "Application" / VERSION_FILENAME,
     ]
+    legacy_ui_dir = install_dir / "Ui"
+    if legacy_ui_dir.is_dir():
+        targets.append(legacy_ui_dir / VERSION_FILENAME)
     if write_user_data is None:
         write_user_data = _should_write_user_version(install_dir)
     if write_user_data:
@@ -154,8 +157,10 @@ def _write_launcher(install_dir: Path, *, local_ai_model: str | None = None) -> 
     lines.extend(
         [
             'tasklist /fi "imagename eq NWOS.Bootstrap.Windows.exe" | find /i "NWOS.Bootstrap.Windows.exe" >nul',
-            'if errorlevel 1 start "" /min "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe"',
-            "timeout /t 3 /nobreak >nul",
+            "if not errorlevel 1 goto :start_ui",
+            'start "" /min "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe" --from-launcher',
+            'if exist "%LOCALAPPDATA%\\NWOS\\boot-login.enabled" exit /b 0',
+            ":start_ui",
             'start "" "%NWOS_ROOT%Application\\NWOS.DesktopShell.Ui.exe"',
         ]
     )
@@ -172,6 +177,7 @@ def _write_recovery_launcher(install_dir: Path) -> Path:
         "echo NWOS Emergency Backup Load - unabhaengige Wiederherstellung",
         'if exist "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe" (',
         '  "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe" emergency-recover --install-dir "%NWOS_ROOT%" %*',
+        '  "%NWOS_ROOT%Application\\NWOS.Bootstrap.Windows.exe" restore-shell',
         ") else (",
         "  echo NWOS.Bootstrap.Windows.exe wurde nicht gefunden.",
         ")",

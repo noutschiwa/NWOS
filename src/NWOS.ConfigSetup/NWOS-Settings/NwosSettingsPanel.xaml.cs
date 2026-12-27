@@ -14,6 +14,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using NWOS.AI;
+using NWOS.BootLogin;
 using NWOS.ConfigSetup;
 using NWOS.Settings;
 
@@ -176,6 +177,9 @@ public partial class NwosSettingsPanel : UserControl
     private readonly Dictionary<string, bool> _aiSystemEnabled = new(StringComparer.OrdinalIgnoreCase);
     private string _selectedAiSystemId = AiSystemIds.Alya;
     private bool _isLoadingAiSettings;
+    private readonly BootLoginService _bootLoginService;
+    private bool _isLoadingBootSettings;
+    private BootLoginStatus? _bootStatus;
 
     public event Action<NwosConfiguration>? ConfigurationChanged;
     public event EventHandler? BackRequested;
@@ -196,6 +200,7 @@ public partial class NwosSettingsPanel : UserControl
                 "NWOS");
         _configDirectory = configDirectory;
         _configStore = new ConfigStore(configDirectory);
+        _bootLoginService = new BootLoginService(configDirectory);
         SmartBoxSelector.ItemsSource = _boxes;
         WidgetTypeComboBox.ItemsSource = _widgetTypes;
         WidgetsItemsControl.ItemsSource = _widgets;
@@ -210,6 +215,7 @@ public partial class NwosSettingsPanel : UserControl
         // damit die UI sofort korrekt belegt wird, unabhängig davon,
         // ob der Nutzer das Settings-Fenster später per Popup öffnet)
         _ = LoadAiSettingsAsync();
+        _ = LoadBootSettingsAsync();
     }
 
     public async Task LoadConfigurationAsync(bool forceReload = false)
@@ -236,7 +242,18 @@ public partial class NwosSettingsPanel : UserControl
             AccentColorWheel.SelectedColor = _accentColor;
             UpdateAccentColorPreview();
             FlyoutBackgroundCheckBox.IsChecked = _configuration.ShowMasterFlyoutBackground;
+            var previousBootLoading = _isLoadingBootSettings;
+            _isLoadingBootSettings = true;
+            try
+            {
+                BootWithNwosCheckBox.IsChecked = _configuration.BootWithNwos;
+            }
+            finally
+            {
+                _isLoadingBootSettings = previousBootLoading;
+            }
             await LoadAiSettingsAsync();
+            await LoadBootSettingsAsync();
             await MigrateResourcePackPathsAsync();
             _configurationLoaded = true;
             ConfigurationChanged?.Invoke(_configuration);
@@ -260,19 +277,24 @@ public partial class NwosSettingsPanel : UserControl
 
     private void AiCategory_Click(object sender, RoutedEventArgs e) => ShowCategory("AI");
 
+    private void BootCategory_Click(object sender, RoutedEventArgs e) => ShowCategory("Boot");
+
     private async void ShowCategory(string category)
     {
         var isGeneral = category == "General";
         var isDesign = category == "Design";
         var isAi = category == "AI";
+        var isBoot = category == "Boot";
         GeneralSettingsPage.Visibility = isGeneral ? Visibility.Visible : Visibility.Collapsed;
         DesignSettingsPage.Visibility = isDesign ? Visibility.Visible : Visibility.Collapsed;
         AiSettingsPage.Visibility = isAi ? Visibility.Visible : Visibility.Collapsed;
+        BootSettingsPage.Visibility = isBoot ? Visibility.Visible : Visibility.Collapsed;
         var activeCategoryBrush = new System.Windows.Media.SolidColorBrush(
             System.Windows.Media.Color.FromRgb(43, 74, 105));
         GeneralCategoryButton.Background = isGeneral ? activeCategoryBrush : null;
         DesignCategoryButton.Background = isDesign ? activeCategoryBrush : null;
         AiCategoryButton.Background = isAi ? activeCategoryBrush : null;
+        BootCategoryButton.Background = isBoot ? activeCategoryBrush : null;
         SaveStatusText.Text = string.Empty;
 
         if (isDesign)
@@ -282,6 +304,356 @@ public partial class NwosSettingsPanel : UserControl
         else if (isAi)
         {
             await LoadAiSettingsAsync();
+        }
+        else if (isBoot)
+        {
+            await LoadBootSettingsAsync();
+        }
+    }
+
+    private async Task LoadBootSettingsAsync()
+    {
+        var previous = _isLoadingBootSettings;
+        _isLoadingBootSettings = true;
+        try
+        {
+            var status = await _bootLoginService.GetStatusAsync();
+            _bootStatus = status;
+            BootEmailTextBox.Text = status.Email ?? string.Empty;
+            LoginWithoutPasswordCheckBox.IsChecked = status.LoginWithoutPassword;
+            if (!string.IsNullOrWhiteSpace(status.SmtpHost))
+            {
+                SmtpHostTextBox.Text = status.SmtpHost;
+            }
+            SmtpPortTextBox.Text = status.SmtpPort.ToString(CultureInfo.InvariantCulture);
+            SmtpSslCheckBox.IsChecked = status.SmtpUseSsl;
+            SmtpUserTextBox.Text = status.SmtpUser ?? string.Empty;
+            SmtpFromTextBox.Text = status.SmtpFrom ?? string.Empty;
+
+            if (status.LoginWithoutPassword)
+            {
+                BootPasswordStatusText.Text = "Login without Password ist aktiv; es ist kein lokales NWOS-Passwort gespeichert.";
+                LoginWithoutPasswordStatusText.Text = "Aktiv: Beim Systemstart erfolgt die Anmeldung automatisch ohne Passwortabfrage.";
+            }
+            else if (status.HasPasswordSetup)
+            {
+                BootPasswordStatusText.Text = $"Passwort eingerichtet fuer {MaskBootEmail(status.Email ?? string.Empty)}. E-Mail ist fuer die Wiederherstellung hinterlegt.";
+                LoginWithoutPasswordStatusText.Text = "Deaktiviert: Beim Systemstart ist das NWOS-Passwort erforderlich.";
+            }
+            else
+            {
+                BootPasswordStatusText.Text = "Noch kein Passwort eingerichtet.";
+                LoginWithoutPasswordStatusText.Text = "Deaktiviert: Bitte zuerst Password Setup abschliessen.";
+            }
+
+            UpdateBootWithNwosUi(status);
+            if (_configuration is not null)
+            {
+                var effectiveBootWithNwos = status.CanEnableBootWithNwos
+                    && _bootLoginService.IsBootWithNwosEnabled;
+                if (_configuration.BootWithNwos != effectiveBootWithNwos)
+                {
+                    _configuration.BootWithNwos = effectiveBootWithNwos;
+                    await _configStore.SaveAsync(_configuration, CancellationToken.None);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            BootStatusText.Text = $"Boot-Einstellungen konnten nicht geladen werden: {ex.Message}";
+        }
+        finally
+        {
+            _isLoadingBootSettings = previous;
+        }
+    }
+
+    private void UpdateBootWithNwosUi(BootLoginStatus status)
+    {
+        var previous = _isLoadingBootSettings;
+        _isLoadingBootSettings = true;
+        try
+        {
+            BootWithNwosCheckBox.IsEnabled = status.CanEnableBootWithNwos;
+            if (!status.CanEnableBootWithNwos)
+            {
+                BootWithNwosCheckBox.IsChecked = false;
+                BootWithNwosHint.Text = "Voraussetzung: zuerst 'Password Setup' abschliessen oder 'Login without Password' aktivieren.";
+            }
+            else
+            {
+                BootWithNwosCheckBox.IsChecked = _bootLoginService.IsBootWithNwosEnabled;
+                BootWithNwosHint.Text = "Ersetzt beim Systemstart den Windows-Anmeldebildschirm durch das NWOS-Login. Die Windows-Anmeldung bleibt als Notfallweg erhalten.";
+            }
+        }
+        finally
+        {
+            _isLoadingBootSettings = previous;
+        }
+    }
+
+    private static string MaskBootEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        if (at <= 0)
+        {
+            return email;
+        }
+
+        var local = email[..at];
+        var visible = local.Length <= 2 ? local[..1] : local[..2];
+        return $"{visible}{new string('*', Math.Max(2, local.Length - visible.Length))}{email[at..]}";
+    }
+
+    private async void BootWithNwosCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isLoadingBootSettings)
+        {
+            return;
+        }
+
+        if (BootWithNwosCheckBox.IsChecked == true)
+        {
+            var status = _bootStatus ?? await _bootLoginService.GetStatusAsync();
+            if (!status.CanEnableBootWithNwos)
+            {
+                var previous = _isLoadingBootSettings;
+                _isLoadingBootSettings = true;
+                try
+                {
+                    BootWithNwosCheckBox.IsChecked = false;
+                }
+                finally
+                {
+                    _isLoadingBootSettings = previous;
+                }
+
+                BootStatusText.Text =
+                    "Boot with NWOS kann erst aktiviert werden, wenn 'Password Setup' abgeschlossen oder 'Login without Password' aktiviert ist.";
+                MessageBox.Show(
+                    Window.GetWindow(this),
+                    "Boot with NWOS kann erst aktiviert werden, wenn zuvor das Password Setup abgeschlossen oder Login without Password aktiviert wurde.",
+                    "NWOS Boot",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            BootStatusText.Text = "Boot with NWOS wird mit 'Speichern' uebernommen.";
+        }
+        else
+        {
+            BootStatusText.Text = "Boot with NWOS wird mit 'Speichern' deaktiviert und die regulaere Windows-Anmeldung wiederhergestellt.";
+        }
+    }
+
+    private async void SaveBootPassword_Click(object sender, RoutedEventArgs e)
+    {
+        SaveBootPasswordButton.IsEnabled = false;
+        try
+        {
+            var result = await _bootLoginService.SetupPasswordAsync(
+                BootEmailTextBox.Text,
+                BootPasswordInput.Password,
+                BootPasswordConfirmInput.Password);
+            BootPasswordStatusText.Text = result.Message;
+            BootPasswordStatusText.Foreground = result.Success
+                ? new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC))
+                : new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5));
+            if (result.Success)
+            {
+                BootPasswordInput.Password = string.Empty;
+                BootPasswordConfirmInput.Password = string.Empty;
+                await LoadBootSettingsAsync();
+                BootPasswordStatusText.Text = result.Message;
+                BootPasswordStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC));
+                BootStatusText.Text = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            BootPasswordStatusText.Text = $"Password Setup fehlgeschlagen: {ex.Message}";
+            BootPasswordStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5));
+        }
+        finally
+        {
+            SaveBootPasswordButton.IsEnabled = true;
+        }
+    }
+
+    private async void SaveSmtp_Click(object sender, RoutedEventArgs e)
+    {
+        SaveSmtpButton.IsEnabled = false;
+        try
+        {
+            var result = await _bootLoginService.SaveSmtpSettingsAsync(
+                SmtpHostTextBox.Text,
+                SmtpPortTextBox.Text,
+                SmtpSslCheckBox.IsChecked == true,
+                SmtpUserTextBox.Text,
+                SmtpPasswordInput.Password,
+                SmtpFromTextBox.Text);
+            SmtpStatusText.Text = result.Message;
+            SmtpStatusText.Foreground = result.Success
+                ? new SolidColorBrush(Color.FromRgb(0x86, 0xEF, 0xAC))
+                : new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5));
+            if (result.Success)
+            {
+                SmtpPasswordInput.Password = string.Empty;
+                BootStatusText.Text = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            SmtpStatusText.Text = $"SMTP-Einstellungen konnten nicht gespeichert werden: {ex.Message}";
+            SmtpStatusText.Foreground = new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5));
+        }
+        finally
+        {
+            SaveSmtpButton.IsEnabled = true;
+        }
+    }
+
+    private async void LoginWithoutPasswordCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        var enable = LoginWithoutPasswordCheckBox.IsChecked == true;
+        var answer = MessageBox.Show(
+            Window.GetWindow(this),
+            enable
+                ? "Login without Password aktivieren?\n\nDas lokale NWOS-Login-Passwort wird sicher geloescht und beim Systemstart automatisch angemeldet. Das Windows-Kontopasswort wird nicht veraendert."
+                : "Login without Password deaktivieren?\n\nDer automatische Login wird beendet. Du musst jetzt ein neues NWOS-Passwort festlegen; Boot with NWOS wird deaktiviert.",
+            "NWOS Boot",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes)
+        {
+            LoginWithoutPasswordCheckBox.IsChecked = !enable;
+            return;
+        }
+
+        NewPasswordDialog? passwordDialog = null;
+        if (!enable)
+        {
+            passwordDialog = NewPasswordDialog.Prompt(
+                Window.GetWindow(this),
+                "Login without Password deaktivieren",
+                "Lege ein neues NWOS-Passwort fest. Es wird ab sofort fuer die normale Passwortanmeldung benoetigt. Das Windows-Kontopasswort wird nicht veraendert.");
+            if (passwordDialog is null)
+            {
+                LoginWithoutPasswordCheckBox.IsChecked = true;
+                return;
+            }
+        }
+
+        LoginWithoutPasswordCheckBox.IsEnabled = false;
+        try
+        {
+            var result = enable
+                ? await _bootLoginService.EnableLoginWithoutPasswordAsync()
+                : await _bootLoginService.DisableLoginWithoutPasswordAsync(
+                    passwordDialog!.NewPassword,
+                    passwordDialog.Confirmation);
+            BootStatusText.Text = result.Message;
+            if (!result.Success)
+            {
+                LoginWithoutPasswordCheckBox.IsChecked = !enable;
+                MessageBox.Show(Window.GetWindow(this), result.Message, "NWOS Boot", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            if (!enable)
+            {
+                await DisableBootWithNwosInConfigurationAsync();
+            }
+
+            await LoadBootSettingsAsync();
+            BootStatusText.Text = result.Message;
+        }
+        catch (Exception ex)
+        {
+            LoginWithoutPasswordCheckBox.IsChecked = !enable;
+            BootStatusText.Text = $"Login without Password konnte nicht geaendert werden: {ex.Message}";
+        }
+        finally
+        {
+            LoginWithoutPasswordCheckBox.IsEnabled = true;
+        }
+    }
+
+    private async void ClearBoot_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(
+            Window.GetWindow(this),
+            "Alle lokalen NWOS-Login-Daten wirklich loeschen?\n\n" +
+            "- E-Mail-Adresse\n- NWOS-Passwort\n- Wiederherstellungscodes\n- Login without Password\n- Boot with NWOS\n\n" +
+            "Die regulaere Windows-Anmeldung wird wiederhergestellt. Danach muessen Passwort und E-Mail neu eingerichtet werden.",
+            "NWOS Boot - Clear",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        ClearBootButton.IsEnabled = false;
+        try
+        {
+            var result = await _bootLoginService.ClearAsync();
+            if (_configuration is not null)
+            {
+                _configuration.BootWithNwos = false;
+                await _configStore.SaveAsync(_configuration, CancellationToken.None);
+            }
+
+            BootEmailTextBox.Text = string.Empty;
+            BootPasswordInput.Password = string.Empty;
+            BootPasswordConfirmInput.Password = string.Empty;
+            SmtpHostTextBox.Text = string.Empty;
+            SmtpPortTextBox.Text = "587";
+            SmtpSslCheckBox.IsChecked = true;
+            SmtpUserTextBox.Text = string.Empty;
+            SmtpPasswordInput.Password = string.Empty;
+            SmtpFromTextBox.Text = string.Empty;
+            SmtpStatusText.Text = string.Empty;
+            await LoadBootSettingsAsync();
+            BootStatusText.Text = result.Message;
+        }
+        catch (Exception ex)
+        {
+            BootStatusText.Text = $"Clear fehlgeschlagen: {ex.Message}";
+        }
+        finally
+        {
+            ClearBootButton.IsEnabled = true;
+        }
+    }
+
+    private async Task DisableBootWithNwosInConfigurationAsync()
+    {
+        _bootLoginService.Store.SetBootMarker(false);
+        try
+        {
+            WindowsBootIntegration.RestoreIfNeeded();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        {
+        }
+
+        if (_configuration is not null && _configuration.BootWithNwos)
+        {
+            _configuration.BootWithNwos = false;
+            await _configStore.SaveAsync(_configuration, CancellationToken.None);
+        }
+
+        var previous = _isLoadingBootSettings;
+        _isLoadingBootSettings = true;
+        try
+        {
+            BootWithNwosCheckBox.IsChecked = false;
+        }
+        finally
+        {
+            _isLoadingBootSettings = previous;
         }
     }
 
@@ -1720,10 +2092,45 @@ public partial class NwosSettingsPanel : UserControl
             _configuration.MasterFlyoutAccent =
                 NwosAccentColors.ToHex(_accentColor.R, _accentColor.G, _accentColor.B);
             _configuration.ShowMasterFlyoutBackground = FlyoutBackgroundCheckBox.IsChecked == true;
+            var wantBootWithNwos = BootWithNwosCheckBox.IsChecked == true && BootWithNwosCheckBox.IsEnabled;
+            _configuration.BootWithNwos = wantBootWithNwos;
             await _configStore.SaveAsync(_configuration, CancellationToken.None);
+
+            var bootstrapPath = Path.Combine(AppContext.BaseDirectory, "NWOS.Bootstrap.Windows.exe");
+            var bootResult = await _bootLoginService.SetBootWithNwosAsync(wantBootWithNwos, bootstrapPath);
+            if (!bootResult.Success && wantBootWithNwos)
+            {
+                _configuration.BootWithNwos = false;
+                await _configStore.SaveAsync(_configuration, CancellationToken.None);
+                await _bootLoginService.SetBootWithNwosAsync(false, null);
+                var previousBootLoading = _isLoadingBootSettings;
+                _isLoadingBootSettings = true;
+                try
+                {
+                    BootWithNwosCheckBox.IsChecked = false;
+                }
+                finally
+                {
+                    _isLoadingBootSettings = previousBootLoading;
+                }
+                BootStatusText.Text = bootResult.Message;
+                SaveStatusText.Text = bootResult.Message;
+                MessageBox.Show(
+                    Window.GetWindow(this),
+                    bootResult.Message,
+                    "NWOS Boot",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            else
+            {
+                BootStatusText.Text = bootResult.Message;
+                SaveStatusText.Text = "Einstellungen gespeichert.";
+            }
+
+            await LoadBootSettingsAsync();
             await SaveAiSettingsAsync();
             ConfigurationChanged?.Invoke(_configuration);
-            SaveStatusText.Text = "Einstellungen gespeichert.";
         }
         catch (Exception ex)
         {

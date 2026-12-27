@@ -3,11 +3,13 @@ namespace NWOS.Bootstrap.Windows;
 public static class Program
 {
     [STAThread]
-    public static async Task<int> Main(string[] args)
+    public static int Main(string[] args)
     {
         try
         {
-            return await BootstrapCommands.RunAsync(args);
+            // Synchron auf dem STA-Thread warten, damit WPF-Login-Fenster
+            // (NWOS.BootLogin) sicher auf dem aufrufenden Thread erzeugt werden.
+            return BootstrapCommands.RunAsync(args).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {

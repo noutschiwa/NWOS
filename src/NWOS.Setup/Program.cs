@@ -100,8 +100,11 @@ class Program
             string launcherPath = Path.Combine(installDir, "Start-NWOS.bat");
             string launcherContent =
                 "@echo off\r\n" +
-                "tasklist /fi \"imagename eq NWOS.Bootstrap.Windows.exe\" | find /i \"NWOS.Bootstrap.Windows\" >nul || start \"\" /min \"%~dp0Cardinal\\NWOS.Bootstrap.Windows.exe\"\r\n" +
-                "timeout /t 3 /nobreak >nul\r\n" +
+                "tasklist /fi \"imagename eq NWOS.Bootstrap.Windows.exe\" | find /i \"NWOS.Bootstrap.Windows\" >nul\r\n" +
+                "if not errorlevel 1 goto :start_ui\r\n" +
+                "start \"\" /min \"%~dp0Cardinal\\NWOS.Bootstrap.Windows.exe\" --from-launcher\r\n" +
+                "if exist \"%LOCALAPPDATA%\\NWOS\\boot-login.enabled\" exit /b 0\r\n" +
+                ":start_ui\r\n" +
                 "start \"\" \"%~dp0Ui\\NWOS.DesktopShell.Ui.exe\"\r\n";
             File.WriteAllText(launcherPath, launcherContent);
             Console.WriteLine("   Start-Batch erstellt.");

@@ -428,8 +428,18 @@ namespace NWOS.DesktopShell.Ui
 
             Loaded += async (_, _) =>
             {
-                await InitializeAsync();
-                ShowTestEnvironmentWindowIfNeeded();
+                try
+                {
+                    await InitializeAsync();
+                }
+                finally
+                {
+                    if (Application.Current is App app)
+                    {
+                        await app.FinishSplashAsync();
+                    }
+                    ShowTestEnvironmentWindowIfNeeded();
+                }
             };
         }
 
