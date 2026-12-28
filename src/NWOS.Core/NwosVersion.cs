@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace NWOS.Core;
 
 /// <summary>
-/// NWOS version number in the form <c>VPT4 1.2.11.10</c>:
+/// NWOS version number in the form <c>VPT4 1.4.1.1</c>:
 /// prototype number, update, sub-update, admin and bug-fix version.
 /// </summary>
 public sealed record NwosVersion(

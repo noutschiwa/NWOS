@@ -1088,6 +1088,31 @@
                                 BorderBrush="#506AADE4"
                                 BorderThickness="1"
                                 CornerRadius="7"
+                                Padding="12,10"
+                                Margin="0,0,0,12">
+                            <StackPanel>
+                                <CheckBox x:Name="DisableTaskManagerCheckBox"
+                                          Content="Task-Manager deaktivieren (DisableTaskMgr)"
+                                          Foreground="#EAF5FF"
+                                          FontWeight="SemiBold"
+                                          Margin="0,0,0,4"
+                                          Click="DisableTaskManagerCheckBox_Click" />
+                                <TextBlock Text="Optional und standardmaessig aus. Setzt nach Bestaetigung die Benutzerrichtlinie HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System\DisableTaskMgr = 1, sodass der Task-Manager nicht gestartet werden kann. Kein vollstaendiger Schutz: Der Wert kann jederzeit selbst entfernt werden (z. B. per 'reg delete' im abgesicherten Modus)."
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11" />
+                                <TextBlock x:Name="DisableTaskManagerStatusText"
+                                           TextWrapping="Wrap"
+                                           Foreground="#9CA3AF"
+                                           FontSize="11"
+                                           Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#B11B2636"
+                                BorderBrush="#506AADE4"
+                                BorderThickness="1"
+                                CornerRadius="7"
                                 Padding="12,10">
                             <StackPanel>
                                 <TextBlock Text="Clear"
@@ -1095,7 +1120,7 @@
                                            FontWeight="SemiBold"
                                            Foreground="#EAF5FF"
                                            Margin="0,0,0,4" />
-                                <TextBlock Text="Loescht E-Mail-Adresse, NWOS-Passwort und Wiederherstellungscodes, deaktiviert Login without Password und Boot with NWOS und stellt die Windows-Anmeldung wieder her. Danach muss alles neu eingerichtet werden."
+                                <TextBlock Text="Loescht E-Mail-Adresse, NWOS-Passwort und Wiederherstellungscodes, deaktiviert Login without Password und Boot with NWOS, entfernt die Task-Manager-Sperre und stellt die Windows-Anmeldung wieder her. Danach muss alles neu eingerichtet werden."
                                            TextWrapping="Wrap"
                                            Foreground="#9CA3AF"
                                            FontSize="11"

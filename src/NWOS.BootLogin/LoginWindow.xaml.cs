@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
@@ -9,14 +10,34 @@ namespace NWOS.BootLogin;
 public partial class LoginWindow : Window
 {
     private readonly BootLoginService _service;
+    private List<Window> _blockers = new();
     private bool _busy;
+    private bool _allowClose;
+    private bool _sessionEnding;
 
     public LoginWindow(BootLoginService service)
     {
         _service = service;
         InitializeComponent();
         LoadBackground();
-        Loaded += (_, _) => OnLoaded();
+        Closing += OnWindowClosing;
+        Loaded += (_, _) =>
+        {
+            if (System.Windows.Application.Current is not null)
+            {
+                System.Windows.Application.Current.SessionEnding += OnSessionEnding;
+            }
+
+            OnLoaded();
+        };
+        Closed += (_, _) =>
+        {
+            ScreenBlocker.CloseAll(_blockers);
+            if (System.Windows.Application.Current is not null)
+            {
+                System.Windows.Application.Current.SessionEnding -= OnSessionEnding;
+            }
+        };
     }
 
     public bool Authenticated { get; private set; }
@@ -29,11 +50,11 @@ public partial class LoginWindow : Window
     /// </summary>
     public static bool RunDialog(BootLoginService service)
     {
-        if (Application.Current is not null)
+        if (System.Windows.Application.Current is not null)
         {
             var dialog = new LoginWindow(service);
-            var previousShutdownMode = Application.Current.ShutdownMode;
-            Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var previousShutdownMode = System.Windows.Application.Current.ShutdownMode;
+            System.Windows.Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             try
             {
                 dialog.ShowDialog();
@@ -41,11 +62,11 @@ public partial class LoginWindow : Window
             }
             finally
             {
-                Application.Current.ShutdownMode = previousShutdownMode;
+                System.Windows.Application.Current.ShutdownMode = previousShutdownMode;
             }
         }
 
-        var application = new Application
+        var application = new System.Windows.Application
         {
             ShutdownMode = ShutdownMode.OnLastWindowClose,
         };
@@ -72,12 +93,37 @@ public partial class LoginWindow : Window
         }
 
         PasswordInput.Focus();
+        _blockers = ScreenBlocker.CoverOtherScreens(this);
+        PasswordInput.Focus();
+    }
+
+    private void OnWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_allowClose || Authenticated || RecoveryUsed || _sessionEnding)
+        {
+            return;
+        }
+
+        // Alt+F4 oder ein anderes Schliessen des Login-Fensters darf die
+        // Windows-Shell nicht beenden (Windows wuerde sonst den Benutzer
+        // abmelden). Der ausdrueckliche Notfallweg bleibt der Recovery-Button.
+        e.Cancel = true;
+        ShowStatus(
+            "Bitte NWOS-Passwort eingeben oder 'Windows-Anmeldung wiederherstellen' waehlen.",
+            error: true);
+    }
+
+    private void OnSessionEnding(object? sender, SessionEndingCancelEventArgs e)
+    {
+        _sessionEnding = true;
     }
 
     private void LoadBackground()
     {
         var candidates = new[]
         {
+            Path.Combine(AppContext.BaseDirectory, "CGUI", "Login Screen", "NWOS_login_screen.png"),
+            Path.Combine(AppContext.BaseDirectory, "CGUI", "login screen", "NWOS_login_screen.png"),
             Path.Combine(AppContext.BaseDirectory, "CGUI", "Login Screen", "NWOS login screen.png"),
             Path.Combine(AppContext.BaseDirectory, "CGUI", "login screen", "NWOS login screen.png"),
             Path.Combine(AppContext.BaseDirectory, "CGUI", "Bilder-NWOS", "Hintergrund-Wasserzeichen", "NWOS-Logo-Standart Hintergund.png"),
@@ -120,18 +166,18 @@ public partial class LoginWindow : Window
         NewPasswordInput.IsEnabled = !busy;
         ConfirmNewPasswordInput.IsEnabled = !busy;
         RecoverWindowsButton.IsEnabled = !busy;
-        Mouse.OverrideCursor = busy ? Cursors.Wait : null;
+        Mouse.OverrideCursor = busy ? System.Windows.Input.Cursors.Wait : null;
     }
 
     private void ShowStatus(string message, bool error)
     {
         StatusText.Text = message;
         StatusText.Foreground = error
-            ? new SolidColorBrush(Color.FromRgb(0xFC, 0xA5, 0xA5))
-            : new SolidColorBrush(Color.FromRgb(0xBF, 0xDB, 0xFE));
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFC, 0xA5, 0xA5))
+            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xDB, 0xFE));
     }
 
-    private void PasswordInput_KeyDown(object sender, KeyEventArgs e)
+    private void PasswordInput_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Enter && !_busy && LoginButton.IsEnabled)
         {
@@ -252,21 +298,25 @@ public partial class LoginWindow : Window
             return;
         }
 
-        var answer = MessageBox.Show(
+        var answer = System.Windows.MessageBox.Show(
             this,
             "Soll die regulaere Windows-Anmeldung wiederhergestellt und der Windows-Desktop gestartet werden?\n\n" +
+            "ACHTUNG: Dieser Notfallweg benoetigt kein NWOS-Passwort. Wer am Geraet sitzt, " +
+            "kann so ohne NWOS-Passwort auf den Windows-Desktop gelangen. Das NWOS-Passwort " +
+            "schuetzt daher nicht vor Personen mit direktem Zugriff auf das Geraet.\n\n" +
             "Deine NWOS-Zugangsdaten bleiben erhalten; Boot with NWOS wird deaktiviert.",
             "NWOS Recovery",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+            MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes)
         {
             return;
         }
 
-        BootLoginService.RestoreWindowsLogin(_service.Store.ConfigDirectory);
         RecoveryUsed = true;
+        _allowClose = true;
         Authenticated = false;
+        BootLoginService.RestoreWindowsLogin(_service.Store.ConfigDirectory);
         WindowsBootIntegration.StartExplorer();
         Close();
     }

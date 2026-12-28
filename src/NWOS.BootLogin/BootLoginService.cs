@@ -393,10 +393,17 @@ public sealed class BootLoginService
     {
         _store.DeleteState();
         WindowsBootIntegration.RestoreIfNeeded();
+        try
+        {
+            TaskManagerPolicy.SetDisabled(false);
+        }
+        catch (InvalidOperationException)
+        {
+        }
         await Task.CompletedTask;
         return BootLoginResult.Ok(
             "Alle lokalen NWOS-Login-Daten wurden geloescht (E-Mail, Passwort, Wiederherstellungscodes), " +
-            "Login without Password und Boot with NWOS wurden deaktiviert und die Windows-Anmeldung wiederhergestellt.");
+            "Login without Password und Boot with NWOS wurden deaktiviert, die Task-Manager-Sperre entfernt und die Windows-Anmeldung wiederhergestellt.");
     }
 
     public async Task<BootLoginResult> SetBootWithNwosAsync(bool enabled, string? bootstrapExecutablePath, CancellationToken cancellationToken = default)
@@ -445,6 +452,14 @@ public sealed class BootLoginService
         try
         {
             WindowsBootIntegration.RestoreIfNeeded();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        {
+        }
+
+        try
+        {
+            TaskManagerPolicy.SetDisabled(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
         {

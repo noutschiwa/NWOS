@@ -34,8 +34,8 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <Content Include="..\..\CGUI\login screen\NWOS login screen.png">
-      <Link>CGUI\Login Screen\NWOS login screen.png</Link>
+    <Content Include="..\..\CGUI\login screen\NWOS_login_screen.png">
+      <Link>CGUI\Login Screen\NWOS_login_screen.png</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

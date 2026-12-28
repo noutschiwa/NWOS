@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using Microsoft.Win32;
 using NWOS.BootLogin;
 using NWOS.ConfigSetup;
 using NWOS.Host;
@@ -35,10 +36,12 @@ public static class BootstrapCommands
         return command switch
         {
             "run" or "--from-launcher" => await RunNormalAsync(args),
-            "boot-shell" or "--boot-shell" => await RunBootShellAsync(args),
+            "boot-shell" or "--boot-shell" => await RunBootShellSupervisorAsync(args),
+            "--nwos-boot-shell-worker" => await RunBootShellWorkerAsync(args),
             "shell-status" => await ShowShellStatusAsync(),
             "register-shell" => await RegisterShellAsync(),
             "restore-shell" => await RestoreShellAsync(),
+            "taskmgr-policy" => await SetTaskManagerPolicyAsync(args),
             "emergency-recover" => EmergencyRecover(args),
             "list-backups" => ListBackups(args),
             "--help" or "-h" or "help" => PrintUsage(),
@@ -52,11 +55,112 @@ public static class BootstrapCommands
         return RunStartupAsync(args, bootShell: false, fromLauncher: fromLauncher);
     }
 
-    private static Task<int> RunBootShellAsync(string[] args)
+    /// <summary>
+    /// Wird von Windows als Shell gestartet. Dieser Prozess bleibt bewusst
+    /// leichtgewichtig und dauerhaft aktiv, waehrend die eigentliche
+    /// NWOS-Anmeldung/UI als Kindprozess laeuft. Beendet sich das Login-Fenster
+    /// oder stuerzt der Kindprozess ab, wird der Benutzer nicht abgemeldet,
+    /// sondern die Anmeldung erneut gestartet bzw. beim ausdruecklichen
+    /// Recovery-Weg der Explorer-Desktop gestartet.
+    /// </summary>
+    private static async Task<int> RunBootShellSupervisorAsync(string[] args)
+    {
+        var executablePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            Console.Error.WriteLine("NWOS-Shell-Supervisor: eigener Programmpfad konnte nicht ermittelt werden.");
+            return 1;
+        }
+
+        var forwardedArgs = args
+            .Where(arg => !arg.Equals("boot-shell", StringComparison.OrdinalIgnoreCase)
+                && !arg.Equals("--boot-shell", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var sessionEnding = false;
+        void OnSessionEnding(object? sender, SessionEndingEventArgs e) => sessionEnding = true;
+
+        SystemEvents.SessionEnding += OnSessionEnding;
+        try
+        {
+            while (!sessionEnding && !Environment.HasShutdownStarted)
+            {
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = executablePath,
+                    WorkingDirectory = AppContext.BaseDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                startInfo.ArgumentList.Add("--nwos-boot-shell-worker");
+                foreach (var arg in forwardedArgs)
+                {
+                    startInfo.ArgumentList.Add(arg);
+                }
+
+                Process? worker;
+                try
+                {
+                    worker = Process.Start(startInfo);
+                }
+                catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    Console.Error.WriteLine($"NWOS-Shell-Supervisor: Login-Prozess konnte nicht gestartet werden: {ex.Message}");
+                    await Task.Delay(2000);
+                    continue;
+                }
+
+                if (worker is null)
+                {
+                    await Task.Delay(2000);
+                    continue;
+                }
+
+                using (worker)
+                {
+                    await worker.WaitForExitAsync();
+                }
+
+                if (sessionEnding || Environment.HasShutdownStarted)
+                {
+                    break;
+                }
+
+                var store = new BootLoginStore();
+                if (store.BootMarkerExists)
+                {
+                    // Login-Fenster oder NWOS wurde beendet/abgestuerzt, ohne
+                    // Boot with NWOS zu deaktivieren: Anmeldung erneut starten.
+                    // Ein Prozess-Kill kann so das NWOS-Passwort nicht umgehen.
+                    Console.Error.WriteLine("NWOS-Shell-Supervisor: NWOS-Prozess wurde beendet - Anmeldung wird neu gestartet.");
+                    await Task.Delay(750);
+                    continue;
+                }
+
+                // Ausdrueckliche Wiederherstellung (Recovery-Button oder
+                // restore-shell von aussen): Windows-Desktop starten und den
+                // Shell-Prozess bis zur Abmeldung am Leben halten, damit
+                // Windows den Benutzer nicht abmeldet.
+                WindowsBootIntegration.StartExplorer();
+                while (!sessionEnding && !Environment.HasShutdownStarted)
+                {
+                    await Task.Delay(1000);
+                }
+
+                break;
+            }
+        }
+        finally
+        {
+            SystemEvents.SessionEnding -= OnSessionEnding;
+        }
+
+        return 0;
+    }
+
+    private static Task<int> RunBootShellWorkerAsync(string[] args)
     {
         return RunStartupAsync(
-            args.Where(arg => !arg.Equals("boot-shell", StringComparison.OrdinalIgnoreCase)
-                && !arg.Equals("--boot-shell", StringComparison.OrdinalIgnoreCase)).ToArray(),
+            args.Where(arg => !arg.Equals("--nwos-boot-shell-worker", StringComparison.OrdinalIgnoreCase)).ToArray(),
             bootShell: true,
             fromLauncher: false);
     }
@@ -253,6 +357,38 @@ public static class BootstrapCommands
         Console.WriteLine("explorer.exe wurde als Standard-Shell wiederhergestellt. Wirksam ab dem naechsten Login.");
         Console.WriteLine("Boot with NWOS wurde deaktiviert; NWOS-Login-Daten bleiben erhalten.");
         return 0;
+    }
+
+    private static Task<int> SetTaskManagerPolicyAsync(string[] args)
+    {
+        var action = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "status";
+        try
+        {
+            switch (action)
+            {
+                case "enable" or "on" or "1":
+                    TaskManagerPolicy.SetDisabled(true);
+                    Console.WriteLine("Task-Manager-Sperre aktiviert (DisableTaskMgr = 1).");
+                    return Task.FromResult(0);
+                case "disable" or "off" or "0":
+                    TaskManagerPolicy.SetDisabled(false);
+                    Console.WriteLine("Task-Manager-Sperre entfernt (DisableTaskMgr geloescht).");
+                    return Task.FromResult(0);
+                case "status":
+                    Console.WriteLine(TaskManagerPolicy.IsDisabled()
+                        ? "Task-Manager ist fuer diesen Benutzer deaktiviert."
+                        : "Task-Manager ist fuer diesen Benutzer aktiv (Standard).");
+                    return Task.FromResult(0);
+                default:
+                    Console.Error.WriteLine("Unbekannte Aktion fuer taskmgr-policy. Erwartet: enable, disable, status");
+                    return Task.FromResult(1);
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        {
+            Console.Error.WriteLine("Task-Manager-Richtlinie konnte nicht geaendert werden: " + ex.Message);
+            return Task.FromResult(1);
+        }
     }
 
     private static int EmergencyRecover(string[] args)

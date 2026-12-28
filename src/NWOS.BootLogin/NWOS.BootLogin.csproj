@@ -3,6 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>NWOS.BootLogin</RootNamespace>
@@ -10,8 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="..\..\CGUI\login screen\NWOS login screen.png">
-      <Link>CGUI\Login Screen\NWOS login screen.png</Link>
+    <Content Include="..\..\CGUI\login screen\NWOS_login_screen.png">
+      <Link>CGUI\Login Screen\NWOS_login_screen.png</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

@@ -91,11 +91,15 @@ public static class WindowsBootIntegration
 
         try
         {
-            using var backup = Registry.CurrentUser.OpenSubKey(BackupKeyPath, writable: true);
-            backup?.DeleteValue(AppliedValueName, throwOnMissingValue: false);
-            backup?.DeleteValue(OriginalShellValueName, throwOnMissingValue: false);
+            using (var backup = Registry.CurrentUser.OpenSubKey(BackupKeyPath, writable: true))
+            {
+                backup?.DeleteValue(AppliedValueName, throwOnMissingValue: false);
+                backup?.DeleteValue(OriginalShellValueName, throwOnMissingValue: false);
+            }
+
+            Registry.CurrentUser.DeleteSubKeyTree(BackupKeyPath, throwOnMissingSubKey: false);
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
         {
         }
     }

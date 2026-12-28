@@ -329,6 +329,8 @@ public partial class NwosSettingsPanel : UserControl
             SmtpSslCheckBox.IsChecked = status.SmtpUseSsl;
             SmtpUserTextBox.Text = status.SmtpUser ?? string.Empty;
             SmtpFromTextBox.Text = status.SmtpFrom ?? string.Empty;
+            DisableTaskManagerCheckBox.IsChecked = TaskManagerPolicy.IsDisabled();
+            UpdateTaskManagerStatus();
 
             if (status.LoginWithoutPassword)
             {
@@ -580,12 +582,64 @@ public partial class NwosSettingsPanel : UserControl
         }
     }
 
+    private void DisableTaskManagerCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        var enable = DisableTaskManagerCheckBox.IsChecked == true;
+        if (enable)
+        {
+            var answer = MessageBox.Show(
+                Window.GetWindow(this),
+                "Task-Manager deaktivieren?\n\n" +
+                "Es wird die Benutzerrichtlinie HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\DisableTaskMgr = 1 gesetzt. " +
+                "Der Task-Manager kann dann nicht mehr gestartet werden.\n\n" +
+                "Das ist kein vollstaendiger Schutz. Rueckgaengig machen: Haken in den NWOS-Einstellungen entfernen, Clear oder restore-shell ausfuehren " +
+                "oder den Wert selbst entfernen:\n" +
+                "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" /v DisableTaskMgr /f",
+                "NWOS Boot",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes)
+            {
+                DisableTaskManagerCheckBox.IsChecked = false;
+                UpdateTaskManagerStatus();
+                return;
+            }
+        }
+
+        try
+        {
+            TaskManagerPolicy.SetDisabled(enable);
+            UpdateTaskManagerStatus();
+            BootStatusText.Text = enable
+                ? "Task-Manager-Sperre aktiviert."
+                : "Task-Manager-Sperre entfernt.";
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        {
+            DisableTaskManagerCheckBox.IsChecked = !enable;
+            UpdateTaskManagerStatus();
+            MessageBox.Show(
+                Window.GetWindow(this),
+                "Task-Manager-Richtlinie konnte nicht geaendert werden: " + ex.Message,
+                "NWOS Boot",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void UpdateTaskManagerStatus()
+    {
+        DisableTaskManagerStatusText.Text = TaskManagerPolicy.IsDisabled()
+            ? "Aktiv: Der Task-Manager ist fuer diesen Windows-Benutzer deaktiviert. Zum Rueckgaengigmachen Haken entfernen, Clear/restore-shell ausfuehren oder den Registry-Wert selbst loeschen."
+            : "Deaktiviert (Standard): Der Task-Manager ist verfuegbar.";
+    }
+
     private async void ClearBoot_Click(object sender, RoutedEventArgs e)
     {
         var answer = MessageBox.Show(
             Window.GetWindow(this),
             "Alle lokalen NWOS-Login-Daten wirklich loeschen?\n\n" +
-            "- E-Mail-Adresse\n- NWOS-Passwort\n- Wiederherstellungscodes\n- Login without Password\n- Boot with NWOS\n\n" +
+            "- E-Mail-Adresse\n- NWOS-Passwort\n- Wiederherstellungscodes\n- Login without Password\n- Boot with NWOS\n- Task-Manager-Sperre\n\n" +
             "Die regulaere Windows-Anmeldung wird wiederhergestellt. Danach muessen Passwort und E-Mail neu eingerichtet werden.",
             "NWOS Boot - Clear",
             MessageBoxButton.YesNo,
