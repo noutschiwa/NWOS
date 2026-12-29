@@ -16,7 +16,7 @@ NWOS-Portability/android/app/build/
 desktop.ini
 Thumbs.db
 
-# Release artifacts (belong in release attachments, not in Git)
+# Release artifacts (built by GitHub Actions and published as GitHub Releases, not committed)
 Setup.exe
 NWOS-Setup.exe
 NWOS-Portable-Desktop.exe

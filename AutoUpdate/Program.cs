@@ -19,7 +19,11 @@ internal static class Program
     private static readonly string DataVersionPath = Path.Combine(DataDirectory, VersionFileName);
     private static readonly string AutoUpdateDisabledPath = Path.Combine(DataDirectory, "autoupdate.disabled");
 
-    private sealed record RemoteRelease(NwosVersion Version, string Commit);
+    private sealed record RemoteRelease(
+        NwosVersion Version,
+        string Commit,
+        string? InstallerUrl = null,
+        string? InstallerName = null);
 
     public static async Task<int> Main()
     {
@@ -118,6 +122,12 @@ internal static class Program
         client.DefaultRequestHeaders.UserAgent.ParseAdd("NWOS-AutoUpdate/2.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
+        var release = await TryGetLatestReleaseAsync(client);
+        if (release is not null)
+        {
+            return release;
+        }
+
         var apiUrl = $"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/commits/{RepositoryBranch}";
         using HttpResponseMessage response = await client.GetAsync(apiUrl);
         if (!response.IsSuccessStatusCode)
@@ -148,6 +158,105 @@ internal static class Program
         return version is null ? null : new RemoteRelease(version, commit);
     }
 
+    private static async Task<RemoteRelease?> TryGetLatestReleaseAsync(HttpClient client)
+    {
+        var apiUrl = $"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/releases?per_page=20";
+        try
+        {
+            using HttpResponseMessage response = await client.GetAsync(apiUrl);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using Stream content = await response.Content.ReadAsStreamAsync();
+            using JsonDocument document = await JsonDocument.ParseAsync(content);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            RemoteRelease? best = null;
+            foreach (JsonElement release in document.RootElement.EnumerateArray())
+            {
+                if (release.TryGetProperty("draft", out JsonElement draft) && draft.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
+                if (release.TryGetProperty("prerelease", out JsonElement prerelease) && prerelease.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
+                string tag = TryGetString(release, "tag_name") ?? string.Empty;
+                string name = TryGetString(release, "name") ?? string.Empty;
+                NwosVersion? version = NwosVersion.FindInText(tag) ?? NwosVersion.FindInText(name);
+                if (version is null
+                    || !release.TryGetProperty("assets", out JsonElement assets)
+                    || assets.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                string? installerUrl = null;
+                string? installerName = null;
+                foreach (string candidate in new[] { "Setup.exe", "NWOS-Setup.exe" })
+                {
+                    foreach (JsonElement asset in assets.EnumerateArray())
+                    {
+                        string? assetName = TryGetString(asset, "name");
+                        string? downloadUrl = TryGetString(asset, "browser_download_url");
+                        if (!string.IsNullOrWhiteSpace(downloadUrl)
+                            && string.Equals(assetName, candidate, StringComparison.OrdinalIgnoreCase))
+                        {
+                            installerUrl = downloadUrl;
+                            installerName = candidate;
+                            break;
+                        }
+                    }
+
+                    if (installerUrl is not null)
+                    {
+                        break;
+                    }
+                }
+
+                if (installerUrl is null)
+                {
+                    continue;
+                }
+
+                var candidateRelease = new RemoteRelease(
+                    version,
+                    string.IsNullOrWhiteSpace(tag) ? name : tag,
+                    installerUrl,
+                    installerName);
+                if (best is null || candidateRelease.Version.CompareTo(best.Version) > 0)
+                {
+                    best = candidateRelease;
+                }
+            }
+
+            return best;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryGetString(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out JsonElement value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
+
     private static async Task<NwosVersion?> TryReadVersionFileAsync(HttpClient client, string commit)
     {
         var url = $"https://raw.githubusercontent.com/{RepositoryOwner}/{RepositoryName}/{commit}/{VersionFileName}";
@@ -175,27 +284,42 @@ internal static class Program
 
         try
         {
-            string archivePath = Path.Combine(workingDirectory, "update.zip");
             using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
             client.DefaultRequestHeaders.UserAgent.ParseAdd("NWOS-AutoUpdate/2.0");
-            var archiveUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}/archive/{release.Commit}.zip";
-            await using (Stream source = await client.GetStreamAsync(archiveUrl))
-            await using (FileStream destination = File.Create(archivePath))
-            {
-                await source.CopyToAsync(destination);
-            }
 
-            string sourceDirectory = Path.Combine(workingDirectory, "source");
-            ZipFile.ExtractToDirectory(archivePath, sourceDirectory);
-            var files = Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories).ToList();
-            var setup = files.FirstOrDefault(path =>
-                string.Equals(Path.GetFileName(path), "Setup.exe", StringComparison.OrdinalIgnoreCase));
-            var installerScript = files.FirstOrDefault(path =>
-                string.Equals(Path.GetFileName(path), "Install-NWOS.ps1", StringComparison.OrdinalIgnoreCase));
-            if (setup is null && installerScript is null)
+            string? setup = null;
+            string? installerScript = null;
+            if (!string.IsNullOrWhiteSpace(release.InstallerUrl))
             {
-                Console.WriteLine("[NWOS Update] Das Update-Archiv enthält keinen Installer.");
-                return false;
+                string assetName = Path.GetFileName(release.InstallerName ?? string.Empty);
+                if (string.IsNullOrWhiteSpace(assetName)
+                    || !assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    assetName = "Setup.exe";
+                }
+
+                setup = Path.Combine(workingDirectory, assetName);
+                await DownloadFileAsync(client, release.InstallerUrl, setup);
+            }
+            else
+            {
+                string archivePath = Path.Combine(workingDirectory, "update.zip");
+                string archiveUrl = $"https://github.com/{RepositoryOwner}/{RepositoryName}/archive/{release.Commit}.zip";
+                await DownloadFileAsync(client, archiveUrl, archivePath);
+
+                string sourceDirectory = Path.Combine(workingDirectory, "source");
+                ZipFile.ExtractToDirectory(archivePath, sourceDirectory);
+                var files = Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories).ToList();
+                setup = files.FirstOrDefault(path =>
+                    string.Equals(Path.GetFileName(path), "Setup.exe", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetFileName(path), "NWOS-Setup.exe", StringComparison.OrdinalIgnoreCase));
+                installerScript = files.FirstOrDefault(path =>
+                    string.Equals(Path.GetFileName(path), "Install-NWOS.ps1", StringComparison.OrdinalIgnoreCase));
+                if (setup is null && installerScript is null)
+                {
+                    Console.WriteLine("[NWOS Update] Das Update-Archiv enthält keinen Installer.");
+                    return false;
+                }
             }
 
             var installRoot = GetInstallRoot();
@@ -266,6 +390,20 @@ internal static class Program
             {
             }
         }
+    }
+
+    private static async Task DownloadFileAsync(HttpClient client, string url, string targetPath)
+    {
+        using HttpResponseMessage response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"GitHub antwortete mit HTTP {(int)response.StatusCode} beim Herunterladen von {url}.");
+        }
+
+        await using Stream source = await response.Content.ReadAsStreamAsync();
+        await using FileStream destination = File.Create(targetPath);
+        await source.CopyToAsync(destination);
     }
 
     private static void WriteVersionFiles(NwosVersion version, string? installRoot)

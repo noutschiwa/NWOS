@@ -1097,7 +1097,7 @@
                                           FontWeight="SemiBold"
                                           Margin="0,0,0,4"
                                           Click="DisableTaskManagerCheckBox_Click" />
-                                <TextBlock Text="Optional und standardmaessig aus. Setzt nach Bestaetigung die Benutzerrichtlinie HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System\DisableTaskMgr = 1, sodass der Task-Manager nicht gestartet werden kann. Kein vollstaendiger Schutz: Der Wert kann jederzeit selbst entfernt werden (z. B. per 'reg delete' im abgesicherten Modus)."
+                                <TextBlock Text="Optional und standardmaessig aus. Setzt nach Bestaetigung (mit Administratorabfrage/UAC) die Benutzerrichtlinie HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System\DisableTaskMgr = 1, sodass der Task-Manager nicht gestartet werden kann. Kein vollstaendiger Schutz: Der Wert kann jederzeit selbst in einer Administrator-Eingabeaufforderung entfernt werden (z. B. per 'reg delete', auch im abgesicherten Modus)."
                                            TextWrapping="Wrap"
                                            Foreground="#9CA3AF"
                                            FontSize="11" />

@@ -27,18 +27,30 @@ NWOS ist das Projekt für ein zukünftiges Betriebssystem. **VPT** steht für *V
 
 ## Installation
 
-Alle Befehle im Projektordner ausführen, in dem `NWOS-Setup.bat` und `Setup.exe` liegen.
+Die fertigen Windows-Programme stehen unter **GitHub Releases** (`https://github.com/noutschiwa/NWOS/releases`). Im Repository selbst liegen keine `.exe`-Dateien; sie werden von GitHub Actions gebaut und an Releases angehängt.
+
+| Release-Datei | Zweck |
+| --- | --- |
+| `NWOS-Setup.exe` / `Setup.exe` | Vollständiger NWOS-Desktop mit Taskbar (benötigt kein separates .NET) |
+| `NWOS-Portable-Desktop.exe` | Kompakte Python-Status-Oberfläche (optional) |
+
+Alle Befehle im Download-Ordner ausführen, in dem `NWOS-Setup.exe` bzw. `Setup.exe` liegt. Die im Repository enthaltene `NWOS-Setup.bat` startet eine der beiden EXEs aus demselben Ordner. Voraussetzungen: Windows 10 oder 11 (x64); eine separate .NET-Installation ist nicht nötig. Benutzerdaten unter `%LOCALAPPDATA%\NWOS` bleiben bei der Deinstallation erhalten.
 
 | Aufgabe | Befehl |
 | --- | --- |
-| Oberfläche installieren oder aktualisieren | `NWOS-Setup.bat` |
+| Oberfläche installieren oder aktualisieren | `NWOS-Setup.exe` |
 | NWOS starten | Desktop- oder Startmenü-Verknüpfung **NWOS** |
-| Update prüfen | In NWOS: **Master-Button → Update** |
-| Deinstallieren | `Setup.exe --uninstall` |
-| Lokale KI mit Ollama einrichten | `NWOS-Setup.bat --with-local-ai` |
-| Lokale KI überspringen | `NWOS-Setup.bat --without-local-ai` |
+| Update prüfen | In NWOS: **Master-Button → Update** (lädt `Setup.exe` aus dem neuesten GitHub Release) |
+| Deinstallieren | `NWOS-Setup.exe --uninstall` |
+| Lokale KI mit Ollama einrichten | `NWOS-Setup.exe --with-local-ai` |
+| Lokale KI überspringen | `NWOS-Setup.exe --without-local-ai` |
 
-Voraussetzungen: Windows 10 oder 11 (x64). Eine separate .NET-Installation ist für das Ausführen nicht nötig. Benutzerdaten unter `%LOCALAPPDATA%\NWOS` bleiben bei der Deinstallation erhalten.
+### Release und Build (GitHub)
+
+- **Automatischer Build**: Der Workflow `.github/workflows/dotnet-desktop.yml` baut und testet die Solution. Bei Pushes auf `main` und manuellen Starts werden `Setup.exe`, `NWOS-Setup.exe` und `NWOS-Portable-Desktop.exe` zusätzlich als Workflow-Artefakt bereitgestellt.
+- **Release erstellen**: Einen Tag im Format `VPT4-1.4.1.1` (bzw. der aktuellen Version) veröffentlichen, z. B. `git tag VPT4-1.4.1.1` und `git push origin VPT4-1.4.1.1`. Der Workflow baut die Installer und hängt sie an das GitHub Release mit demselben Namen an.
+- **Keine EXEs im Git**: `Setup.exe`, `NWOS-Setup.exe` und `NWOS-Portable-Desktop.exe` stehen in `.gitignore`; sie werden als Release-Assets veröffentlicht und nicht ins Repository eingecheckt. Die 100-MB-Grenze pro Git-Datei wird dadurch nicht berührt.
+- **Lokal bauen**: `build.bat` baut die Solution aus jedem Checkout. Für den Installer `powershell -NoProfile -ExecutionPolicy Bypass -File NWOS-Portability\python\Build-Setup.ps1 -Python python` ausführen; danach liegt `Setup.exe` im Projektordner.
 
 ## Boot with NWOS, Login und Notfall
 
@@ -46,20 +58,20 @@ Voraussetzungen: Windows 10 oder 11 (x64). Eine separate .NET-Installation ist f
 - **Login without Password**: Ist die Option aktiv, wird das lokale NWOS-Passwort gelöscht und NWOS meldet sich automatisch an. Zum Deaktivieren muss sofort ein neues Passwort gesetzt werden.
 - **Bewusste Sicherheitsentscheidung – Wiederherstellung ohne NWOS-Passwort**: Der Button **„Windows-Anmeldung wiederherstellen“** im Login-Bildschirm beendet Boot with NWOS und startet den Windows-Desktop, ohne das NWOS-Passwort abzufragen. Das ist als Notfallweg gewollt (die Windows-Anmeldung bleibt erreichbar). Daraus folgt: **Das NWOS-Passwort schützt nicht gegen Personen mit direktem Zugriff auf das Gerät.** Wer physisch am PC sitzt, kann den Notfallweg nutzen. Gegen Zugriff aus der Ferne oder über das Netzwerk schützt es weiterhin im Rahmen der Windows-Benutzeranmeldung.
 - **Shell-Absturz und Alt+F4**: Läuft NWOS als Windows-Shell, bleibt ein kleiner Supervisor-Prozess aktiv, während Login und NWOS als Kindprozess laufen. Alt+F4 im Login-Fenster wird abgefangen. Beendet sich der NWOS-Prozess oder stürzt er ab, startet der Supervisor die Anmeldung neu, statt den Benutzer abzumelden. Wer den Supervisor im Task-Manager beendet, kommt je nach Zustand auf dem Desktop zurück oder wird von Windows abgemeldet; die Registry-Wiederherstellung bleibt über den externen Befehl unten möglich.
-- **Task-Manager-Richtlinie (optional, standardmäßig aus)**: In den NWOS-Einstellungen unter **Boot** kann die Option **„Task-Manager deaktivieren (DisableTaskMgr)“** nach ausdrücklicher Bestätigung aktiviert werden. Sie setzt den Benutzerwert `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System\DisableTaskMgr = 1`, sodass der Task-Manager nicht gestartet werden kann. Der Installer setzt diesen Wert nicht und NWOS aktiviert ihn nicht von selbst. Rückgängig machen: Option in den NWOS-Einstellungen deaktivieren, Clear oder `restore-shell` ausführen oder den Wert direkt entfernen (auch im abgesicherten Modus):
-  
+- **Task-Manager-Richtlinie (optional, standardmäßig aus)**: In den NWOS-Einstellungen unter **Boot** kann die Option **„Task-Manager deaktivieren (DisableTaskMgr)“** nach ausdrücklicher Bestätigung aktiviert werden. Sie setzt den Benutzerwert `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System\DisableTaskMgr = 1`, sodass der Task-Manager nicht gestartet werden kann. Windows schützt diesen Richtlinien-Schlüssel; NWOS fordert daher beim Setzen und Entfernen eine Administratorbestätigung (UAC) an. Der Installer setzt diesen Wert nicht und NWOS aktiviert ihn nicht von selbst. Rückgängig machen: Option in den NWOS-Einstellungen deaktivieren, Clear ausführen, `restore-shell` als Administrator starten oder den Wert direkt in einer Administrator-Eingabeaufforderung entfernen (auch im abgesicherten Modus):
+
   ```cmd
   reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\System" /v DisableTaskMgr /f
   ```
   
-  Hinweis: Die Richtlinie ist nur eine zusätzliche Hürde für den Supervisor, kein vollständiger Schutz. Ein angemeldeter Windows-Benutzer kann den Wert jederzeit selbst entfernen.
+  Hinweis: Die Richtlinie ist nur eine zusätzliche Hürde für den Supervisor, kein vollständiger Schutz. Wer Administratorrechte für den angemeldeten Benutzer besitzt, kann den Wert jederzeit selbst entfernen.
 - **Notfall von außen / im abgesicherten Modus**: In einer Eingabeaufforderung (auch im abgesicherten Modus mit demselben Windows-Benutzer) ausführen:
 
   ```cmd
   "%LOCALAPPDATA%\Programs\NWOS\Application\NWOS.Bootstrap.Windows.exe" restore-shell
   ```
 
-  Der Befehl stellt `explorer.exe` als Shell wieder her, deaktiviert Boot with NWOS und entfernt die optionale Task-Manager-Sperre; die NWOS-Login-Daten bleiben erhalten. Alternativ im Login-Fenster **„Windows-Anmeldung wiederherstellen“** wählen oder die Windows-Anmeldung über den abgesicherten Modus nutzen. Nach `restore-shell` wirkt die Änderung ab dem nächsten Login.
+  Der Befehl stellt `explorer.exe` als Shell wieder her und deaktiviert Boot with NWOS; die NWOS-Login-Daten bleiben erhalten. In einer Administrator-Eingabeaufforderung entfernt er zusätzlich die optionale Task-Manager-Sperre. Alternativ im Login-Fenster **„Windows-Anmeldung wiederherstellen“** wählen oder die Windows-Anmeldung über den abgesicherten Modus nutzen. Nach `restore-shell` wirkt die Änderung ab dem nächsten Login.
 - **Alles löschen**: In den NWOS-Einstellungen unter **Boot → Clear** werden E-Mail-Adresse, NWOS-Passwort, Wiederherstellungscodes, Login without Password, Boot with NWOS und die Task-Manager-Sperre entfernt und die Windows-Shell wiederhergestellt.
 
 ## Sicherheit und Kontrolle

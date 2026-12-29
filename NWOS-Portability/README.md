@@ -26,10 +26,12 @@ From `NWOS-Portability\python`, start the standalone Python core with:
 python -m nwos_portable
 ```
 
-On Windows, `NWOS-Setup.bat` or `Setup.exe` installs the full WPF desktop shell
-and its taskbar by default. The package includes its .NET runtime, so end users
-do not need a separate .NET installation. The setup build still requires the
-.NET SDK. Use `Setup.exe --portable` to explicitly install the smaller
+On Windows, `NWOS-Setup.exe` (or `Setup.exe`) from GitHub Releases — or the
+`NWOS-Setup.bat` wrapper placed beside either file — installs the full WPF
+desktop shell and its taskbar by default. The EXEs are built by GitHub Actions
+and are not committed to Git. The package includes its .NET runtime, so end
+users do not need a separate .NET installation. The setup build still requires
+the .NET SDK. Use `Setup.exe --portable` to explicitly install the smaller
 Python-only core to `%LOCALAPPDATA%\Programs\NWOS-Portable`.
 
 The portable service accepts authenticated loopback IPC and exposes its
@@ -53,7 +55,7 @@ server such as Ollama. Setup checks whether Ollama is already installed. When
 it is, the Ollama installer download is skipped and that installation is
 activated for the NWOS instance through `Start-NWOS.bat`. To install NWOS with
 Ollama and its default model when Ollama is missing, run
-`NWOS-Setup.bat --with-local-ai`; this downloads and verifies the official
+`NWOS-Setup.exe --with-local-ai`; this downloads and verifies the official
 Ollama installer and downloads `llama3.2`. The large Ollama installer is not
 embedded in `Setup.exe`; a local `OllamaSetup.exe` and its matching
 `sha256sum.txt` may instead be placed beside Setup.exe for offline installation.

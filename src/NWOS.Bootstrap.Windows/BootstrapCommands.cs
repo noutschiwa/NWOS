@@ -515,6 +515,9 @@ public static class BootstrapCommands
               nwos-bootstrap register-shell  Registriert NWOS als Windows-Shell (mit Bestätigung)
               nwos-bootstrap boot-shell      Startet NWOS als Windows-Shell (mit NWOS-Login)
               nwos-bootstrap restore-shell   Stellt explorer.exe als Shell wieder her
+              nwos-bootstrap taskmgr-policy [enable|disable|status]
+                                             Setzt/entfernt die optionale Task-Manager-Richtlinie
+                                             (DisableTaskMgr); enable/disable benoetigen Adminrechte
               nwos-bootstrap list-backups    Listet Emergency-Backups und deren Integrität
               nwos-bootstrap emergency-recover [--install-dir PATH] [--data-dir PATH] [--backup-id ID] [--no-restart] [--no-stop]
                                              Unabhängiger Wiederherstellungsstart ohne Cardinal/Marc:

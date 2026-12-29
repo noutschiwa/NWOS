@@ -18,7 +18,10 @@ internal sealed record NwosUpdateCheck(
     NwosVersion RemoteVersion,
     string RemoteCommit,
     string RemoteCommitTitle,
-    bool IsNewer);
+    bool IsNewer,
+    string? ReleaseTag = null,
+    string? InstallerAssetUrl = null,
+    string? InstallerAssetName = null);
 
 internal static class NwosUpdateService
 {
@@ -264,6 +267,12 @@ internal static class NwosUpdateService
         NwosVersion localVersion,
         CancellationToken cancellationToken = default)
     {
+        var releaseCheck = await TryGetLatestReleaseAsync(localVersion, cancellationToken);
+        if (releaseCheck is not null)
+        {
+            return releaseCheck;
+        }
+
         var apiUrl = $"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/commits/{RepositoryBranch}";
         using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
@@ -309,6 +318,113 @@ internal static class NwosUpdateService
             commit,
             commitTitle,
             remoteVersion.CompareTo(localVersion) > 0);
+    }
+
+    private static async Task<NwosUpdateCheck?> TryGetLatestReleaseAsync(
+        NwosVersion localVersion,
+        CancellationToken cancellationToken)
+    {
+        var apiUrl = $"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/releases?per_page=20";
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            NwosUpdateCheck? best = null;
+            foreach (var release in document.RootElement.EnumerateArray())
+            {
+                if (release.TryGetProperty("draft", out var draftElement) && draftElement.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
+                if (release.TryGetProperty("prerelease", out var prereleaseElement) && prereleaseElement.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
+                var tag = TryGetString(release, "tag_name") ?? string.Empty;
+                var name = TryGetString(release, "name") ?? string.Empty;
+                var version = NwosVersion.FindInText(tag) ?? NwosVersion.FindInText(name);
+                if (version is null
+                    || !release.TryGetProperty("assets", out var assetsElement)
+                    || assetsElement.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                string? assetUrl = null;
+                string? assetName = null;
+                foreach (var candidate in new[] { "Setup.exe", "NWOS-Setup.exe" })
+                {
+                    foreach (var asset in assetsElement.EnumerateArray())
+                    {
+                        var assetFileName = TryGetString(asset, "name");
+                        var downloadUrl = TryGetString(asset, "browser_download_url");
+                        if (!string.IsNullOrWhiteSpace(downloadUrl)
+                            && string.Equals(assetFileName, candidate, StringComparison.OrdinalIgnoreCase))
+                        {
+                            assetUrl = downloadUrl;
+                            assetName = candidate;
+                            break;
+                        }
+                    }
+
+                    if (assetUrl is not null)
+                    {
+                        break;
+                    }
+                }
+
+                if (assetUrl is null)
+                {
+                    continue;
+                }
+
+                var candidateCheck = new NwosUpdateCheck(
+                    localVersion,
+                    version,
+                    string.IsNullOrWhiteSpace(tag) ? name : tag,
+                    string.IsNullOrWhiteSpace(name) ? tag : name,
+                    version.CompareTo(localVersion) > 0,
+                    tag,
+                    assetUrl,
+                    assetName);
+                if (best is null || candidateCheck.RemoteVersion.CompareTo(best.RemoteVersion) > 0)
+                {
+                    best = candidateCheck;
+                }
+            }
+
+            return best;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryGetString(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
     }
 
     private static async Task<NwosVersion?> TryReadRemoteVersionFileAsync(
@@ -386,13 +502,23 @@ internal static class NwosUpdateService
     {
         if (check.IsNewer)
         {
+            if (!string.IsNullOrWhiteSpace(check.InstallerAssetUrl))
+            {
+                var releaseInstaller = await DownloadReleaseAssetAsync(
+                    check.InstallerAssetUrl,
+                    check.InstallerAssetName,
+                    workDirectory,
+                    cancellationToken);
+                return new InstallerSelection("setup", releaseInstaller, check.ReleaseTag);
+            }
+
             var sourceDirectory = await DownloadAndExtractArchiveAsync(
                 check.RemoteCommit,
                 workDirectory,
                 cancellationToken);
             return FindInstallerInDirectory(sourceDirectory, check.RemoteCommit)
                 ?? throw new InvalidOperationException(
-                    "Das GitHub-Update-Archiv enthält weder Setup.exe noch Install-NWOS.ps1.");
+                    "Das GitHub-Update-Archiv enthält weder Setup.exe noch NWOS-Setup.exe oder Install-NWOS.ps1.");
         }
 
         var localSetup = FindLocalSetupPath();
@@ -407,6 +533,17 @@ internal static class NwosUpdateService
             return new InstallerSelection("legacy", localInstallerScript, null);
         }
 
+        if (check.RemoteVersion.CompareTo(check.LocalVersion) == 0
+            && !string.IsNullOrWhiteSpace(check.InstallerAssetUrl))
+        {
+            var releaseInstaller = await DownloadReleaseAssetAsync(
+                check.InstallerAssetUrl,
+                check.InstallerAssetName,
+                workDirectory,
+                cancellationToken);
+            return new InstallerSelection("setup", releaseInstaller, check.ReleaseTag);
+        }
+
         // Fallback, falls kein lokaler Installer mehr vorhanden ist: gleiche Version
         // erneut von GitHub beziehen und installieren; die Versionsnummer bleibt gleich.
         var fallbackSource = await DownloadAndExtractArchiveAsync(
@@ -416,6 +553,38 @@ internal static class NwosUpdateService
         return FindInstallerInDirectory(fallbackSource, check.RemoteCommit)
             ?? throw new InvalidOperationException(
                 "Es wurde kein lokaler NWOS-Installer gefunden und das GitHub-Archiv enthält keinen Installer.");
+    }
+
+    private static async Task<string> DownloadReleaseAssetAsync(
+        string assetUrl,
+        string? assetName,
+        string workDirectory,
+        CancellationToken cancellationToken)
+    {
+        var safeName = Path.GetFileName(assetName ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(safeName)
+            || !safeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            safeName = "Setup.exe";
+        }
+
+        var releaseDirectory = Path.Combine(workDirectory, "release");
+        Directory.CreateDirectory(releaseDirectory);
+        var targetPath = Path.Combine(releaseDirectory, safeName);
+        using var response = await Http.GetAsync(assetUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Das GitHub-Release-Asset konnte nicht heruntergeladen werden (HTTP {(int)response.StatusCode}).");
+        }
+
+        await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken))
+        await using (var destination = File.Create(targetPath))
+        {
+            await source.CopyToAsync(destination, cancellationToken);
+        }
+
+        return targetPath;
     }
 
     private static string? FindLocalSetupPath()
@@ -550,7 +719,8 @@ internal static class NwosUpdateService
         var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList();
 
         var setup = files.FirstOrDefault(path =>
-            string.Equals(Path.GetFileName(path), "Setup.exe", StringComparison.OrdinalIgnoreCase));
+            string.Equals(Path.GetFileName(path), "Setup.exe", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Path.GetFileName(path), "NWOS-Setup.exe", StringComparison.OrdinalIgnoreCase));
         if (setup is not null)
         {
             return new InstallerSelection("setup", setup, commit);
@@ -666,6 +836,10 @@ internal static class NwosUpdateService
                     $archiveFile = Join-Path $workDirectory 'update.zip'
                     if (Test-Path -LiteralPath $archiveFile) {
                         Remove-Item -LiteralPath $archiveFile -Force -ErrorAction SilentlyContinue
+                    }
+                    $releaseDir = Join-Path $workDirectory 'release'
+                    if (Test-Path -LiteralPath $releaseDir) {
+                        Remove-Item -LiteralPath $releaseDir -Recurse -Force -ErrorAction SilentlyContinue
                     }
                 } catch { }
                 if ($exitCode -ne 0) {

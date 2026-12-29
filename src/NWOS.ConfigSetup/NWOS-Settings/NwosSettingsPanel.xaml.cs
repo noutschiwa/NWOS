@@ -582,8 +582,13 @@ public partial class NwosSettingsPanel : UserControl
         }
     }
 
-    private void DisableTaskManagerCheckBox_Click(object sender, RoutedEventArgs e)
+    private async void DisableTaskManagerCheckBox_Click(object sender, RoutedEventArgs e)
     {
+        if (_isLoadingBootSettings)
+        {
+            return;
+        }
+
         var enable = DisableTaskManagerCheckBox.IsChecked == true;
         if (enable)
         {
@@ -591,46 +596,81 @@ public partial class NwosSettingsPanel : UserControl
                 Window.GetWindow(this),
                 "Task-Manager deaktivieren?\n\n" +
                 "Es wird die Benutzerrichtlinie HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\\DisableTaskMgr = 1 gesetzt. " +
-                "Der Task-Manager kann dann nicht mehr gestartet werden.\n\n" +
-                "Das ist kein vollstaendiger Schutz. Rueckgaengig machen: Haken in den NWOS-Einstellungen entfernen, Clear oder restore-shell ausfuehren " +
-                "oder den Wert selbst entfernen:\n" +
+                "Der Task-Manager kann dann nicht mehr gestartet werden. Dafuer ist eine Administratorbestaetigung (UAC) erforderlich.\n\n" +
+                "Das ist kein vollstaendiger Schutz. Rueckgaengig machen: Haken in den NWOS-Einstellungen entfernen, Clear oder restore-shell (als Administrator) ausfuehren " +
+                "oder den Wert selbst in einer Administrator-Eingabeaufforderung entfernen:\n" +
                 "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System\" /v DisableTaskMgr /f",
                 "NWOS Boot",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes)
             {
-                DisableTaskManagerCheckBox.IsChecked = false;
+                DisableTaskManagerCheckBox.IsChecked = TaskManagerPolicy.IsDisabled();
                 UpdateTaskManagerStatus();
                 return;
             }
         }
 
+        DisableTaskManagerCheckBox.IsEnabled = false;
+        try
+        {
+            var (success, message) = await ApplyTaskManagerPolicyAsync(enable);
+            DisableTaskManagerCheckBox.IsChecked = TaskManagerPolicy.IsDisabled();
+            UpdateTaskManagerStatus();
+            BootStatusText.Text = message;
+            if (!success)
+            {
+                MessageBox.Show(
+                    Window.GetWindow(this),
+                    message,
+                    "NWOS Boot",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+        }
+        finally
+        {
+            DisableTaskManagerCheckBox.IsEnabled = true;
+        }
+    }
+
+    private static async Task<(bool Success, string Message)> ApplyTaskManagerPolicyAsync(bool enable)
+    {
         try
         {
             TaskManagerPolicy.SetDisabled(enable);
-            UpdateTaskManagerStatus();
-            BootStatusText.Text = enable
-                ? "Task-Manager-Sperre aktiviert."
-                : "Task-Manager-Sperre entfernt.";
+            if (TaskManagerPolicy.IsDisabled() == enable)
+            {
+                return (true, enable ? "Task-Manager-Sperre aktiviert." : "Task-Manager-Sperre entfernt.");
+            }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
         {
-            DisableTaskManagerCheckBox.IsChecked = !enable;
-            UpdateTaskManagerStatus();
-            MessageBox.Show(
-                Window.GetWindow(this),
-                "Task-Manager-Richtlinie konnte nicht geaendert werden: " + ex.Message,
-                "NWOS Boot",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            // Der Policies-Schluessel unter HKCU ist geschuetzt; als Administrator ueber den Bootstrap setzen.
         }
+
+        var bootstrapPath = Path.Combine(AppContext.BaseDirectory, "NWOS.Bootstrap.Windows.exe");
+        try
+        {
+            await TaskManagerPolicy.SetDisabledElevatedAsync(enable, bootstrapPath);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+        {
+            return (false, "Task-Manager-Richtlinie konnte nicht geaendert werden: " + ex.Message);
+        }
+
+        if (TaskManagerPolicy.IsDisabled() != enable)
+        {
+            return (false, "Die Task-Manager-Richtlinie wurde nicht fuer den aktuellen Windows-Benutzer uebernommen. Wurde ein anderes Administratorkonto verwendet?");
+        }
+
+        return (true, enable ? "Task-Manager-Sperre aktiviert." : "Task-Manager-Sperre entfernt.");
     }
 
     private void UpdateTaskManagerStatus()
     {
         DisableTaskManagerStatusText.Text = TaskManagerPolicy.IsDisabled()
-            ? "Aktiv: Der Task-Manager ist fuer diesen Windows-Benutzer deaktiviert. Zum Rueckgaengigmachen Haken entfernen, Clear/restore-shell ausfuehren oder den Registry-Wert selbst loeschen."
+            ? "Aktiv: Der Task-Manager ist fuer diesen Windows-Benutzer deaktiviert. Zum Rueckgaengigmachen Haken entfernen (UAC), Clear/restore-shell als Administrator ausfuehren oder den Registry-Wert selbst in einer Administrator-Eingabeaufforderung loeschen."
             : "Deaktiviert (Standard): Der Task-Manager ist verfuegbar.";
     }
 
@@ -669,8 +709,17 @@ public partial class NwosSettingsPanel : UserControl
             SmtpPasswordInput.Password = string.Empty;
             SmtpFromTextBox.Text = string.Empty;
             SmtpStatusText.Text = string.Empty;
+            var taskManagerSuffix = string.Empty;
+            if (TaskManagerPolicy.IsDisabled())
+            {
+                var (taskManagerSuccess, taskManagerMessage) = await ApplyTaskManagerPolicyAsync(false);
+                if (!taskManagerSuccess)
+                {
+                    taskManagerSuffix = " " + taskManagerMessage;
+                }
+            }
             await LoadBootSettingsAsync();
-            BootStatusText.Text = result.Message;
+            BootStatusText.Text = result.Message + taskManagerSuffix;
         }
         catch (Exception ex)
         {

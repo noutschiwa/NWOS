@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using Microsoft.Win32;
 
 namespace NWOS.BootLogin;
@@ -49,8 +50,8 @@ public static class TaskManagerPolicy
                 return;
             }
 
-            using var key = Registry.CurrentUser.OpenSubKey(PolicyKeyPath, writable: true);
-            key?.DeleteValue(ValueName, throwOnMissingValue: false);
+            using var existing = Registry.CurrentUser.OpenSubKey(PolicyKeyPath, writable: true);
+            existing?.DeleteValue(ValueName, throwOnMissingValue: false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {

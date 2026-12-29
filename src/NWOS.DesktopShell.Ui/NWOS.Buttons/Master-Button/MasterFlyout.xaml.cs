@@ -1173,12 +1173,12 @@ public partial class MasterFlyout : UserControl
             }
 
             var confirmationText = check.IsNewer
-                ? $"Neue NWOS-Version auf GitHub gefunden.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\nCommit: {check.RemoteCommitTitle}\n\nJetzt herunterladen, die alte Version ersetzen und installieren?"
-                : $"Auf GitHub ist keine neuere Version verfügbar.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\n\nNWOS wird jetzt lokal neu installiert. Die Versionsnummer bleibt unverändert.";
+                ? $"Neue NWOS-Version auf GitHub gefunden.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\nQuelle: {check.RemoteCommitTitle}\n\nJetzt herunterladen, die alte Version ersetzen und installieren?"
+                : $"Auf GitHub ist keine neuere Version verfügbar.\n\nLokal: {check.LocalVersion}\nGitHub: {check.RemoteVersion}\n\nNWOS wird jetzt neu installiert (GitHub Release oder lokal vorhandener Installer). Die Versionsnummer bleibt unverändert.";
             var confirmation = MessageBox.Show(
                 Window.GetWindow(this),
                 confirmationText,
-                check.IsNewer ? "NWOS Update verfügbar" : "NWOS lokal neu installieren",
+                check.IsNewer ? "NWOS Update verfügbar" : "NWOS neu installieren",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (confirmation != MessageBoxResult.Yes)
@@ -1190,14 +1190,14 @@ public partial class MasterFlyout : UserControl
             ShowUpdateStatus(
                 check.IsNewer
                     ? $"Lade {check.RemoteVersion} von GitHub herunter und bereite die Installation vor ..."
-                    : $"Bereite die lokale Neuinstallation von {localVersion} vor ...",
+                    : $"Bereite die Neuinstallation von {localVersion} vor ...",
                 isError: false);
             var scriptPath = await NwosUpdateService.PrepareUpdateAsync(check, CancellationToken.None);
 
             ShowUpdateStatus(
                 check.IsNewer
                     ? $"{check.RemoteVersion} wird installiert. NWOS wird dabei neu gestartet ..."
-                    : $"Lokale Neuinstallation von {localVersion} läuft. NWOS wird dabei neu gestartet ...",
+                    : $"Neuinstallation von {localVersion} läuft. NWOS wird dabei neu gestartet ...",
                 isError: false);
             NwosUpdateService.StartApplyScript(scriptPath);
             MasterPopup.IsOpen = false;
