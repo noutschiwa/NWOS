@@ -68,11 +68,16 @@ Cardinal-Module verfuegbar.
 - ISO bauen: GitHub-Actions-Job `os-iso` (Artefakt `NWOS-OS-ISO` bzw.
   Release-Asset `NWOS-OS.iso`) oder lokal auf Linux mit
   `sudo bash NWOS-OS/build-iso.sh`.
+- Eigenes **NWOS Firmware Setup (UEFI)** unter `NWOS-OS/firmware/`:
+  eigenstaendige UEFI-Anwendung mit BIOS-aehnlichem Setup-Menue,
+  Auto-Start/Verzoegerung/Boot-Datei im UEFI-NVRAM und Boot-Auswahl; im
+  UEFI-GRUB-Menue als **NWOS Firmware Setup (UEFI)** startbar.
 - Details, Kompatibilitaet und Grenzen: `NWOS-OS/README.md`.
 
-Hinweis: Der Prototyp nutzt den Linux-Kernel und Linux-Treiber (kein eigenes
-BIOS/UEFI, kein eigener Kernel); Anti-Cheat-Spiele unter Wine/Proton laufen
-oft nicht.
+Hinweis: Der Prototyp nutzt den Linux-Kernel und Linux-Treiber. Das NWOS
+Firmware Setup ist ein UEFI-Bootmanager/Setup und ersetzt weder das
+Mainboard-BIOS/UEFI noch den Hardware-Kernel; Anti-Cheat-Spiele unter
+Wine/Proton laufen oft nicht.
 
 ## USB-Auto-Installer
 

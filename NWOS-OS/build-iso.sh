@@ -26,12 +26,14 @@ echo "==> Host-Werkzeuge pruefen"
 if ! command -v debootstrap >/dev/null 2>&1 \
     || ! command -v mksquashfs >/dev/null 2>&1 \
     || ! command -v grub-mkrescue >/dev/null 2>&1 \
-    || ! command -v xorriso >/dev/null 2>&1; then
+    || ! command -v xorriso >/dev/null 2>&1 \
+    || ! command -v clang >/dev/null 2>&1 \
+    || ! command -v lld-link >/dev/null 2>&1; then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends \
         debootstrap debian-archive-keyring squashfs-tools xorriso mtools dosfstools \
-        grub-pc-bin grub-efi-amd64-bin grub-common
+        grub-pc-bin grub-efi-amd64-bin grub-common clang lld
 fi
 
 echo "==> Arbeitsverzeichnis vorbereiten"
@@ -135,6 +137,11 @@ mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" \
     -noappend -comp zstd -Xcompression-level 15 -quiet
 printf '%s\n' "$(du -sx --block-size=1 "$ROOTFS" | cut -f1)" > "$ISO_DIR/live/filesystem.size"
 cp "$SCRIPT_DIR/grub.cfg" "$ISO_DIR/boot/grub/grub.cfg"
+
+echo "==> NWOS Firmware Setup (UEFI) bauen"
+mkdir -p "$ISO_DIR/EFI/NWOS"
+bash "$SCRIPT_DIR/firmware/build-firmware.sh" "$WORK_DIR/nwos-setup.efi"
+cp "$WORK_DIR/nwos-setup.efi" "$ISO_DIR/EFI/NWOS/nwos-setup.efi"
 
 echo "==> Hybrid-ISO (BIOS + UEFI) erzeugen"
 mkdir -p "$(dirname "$OUTPUT")"

@@ -15,11 +15,40 @@ Kompatibilitaet mit Linux- und Windows-Programmen ausgelegt:
 | Minecraft Bedrock Edition | Wine/Steam | nicht getestet, offiziell nicht fuer Linux/Wine freigegeben |
 
 **Wichtig:** Das ist ein Linux-basierter Prototyp mit NWOS-Oberflaeche. Er
-enthaelt weder ein eigenes BIOS/UEFI noch einen eigenen Hardware-Kernel oder
-eigene Treiber. Firmware (BIOS/UEFI) bleibt die des Mainboards; der
-Linux-Kernel und die Hardwaretreiber kommen von Debian Linux. „Kern“ im
-NWOS-Sinn ist das Cardinal-System: Es verwaltet Module, Berechtigungen und
-alle Systemaktionen der NWOS-Oberflaeche (siehe unten).
+enthaelt ein eigenes **NWOS Firmware Setup (UEFI)** fuer Booteinstellungen und
+die Boot-Auswahl, aber keinen Ersatz fuer die Mainboard-Firmware (BIOS/UEFI)
+und keinen eigenen Hardware-Kernel oder eigene Treiber. Hardware, Speicher und
+erste Bootstufe initialisiert weiterhin das Mainboard; der Linux-Kernel und die
+Hardwaretreiber kommen von Debian Linux. „Kern“ im NWOS-Sinn ist das
+Cardinal-System: Es verwaltet Module, Berechtigungen und alle Systemaktionen
+der NWOS-Oberflaeche (siehe unten).
+
+## NWOS Firmware Setup (UEFI)
+
+Unter `NWOS-OS/firmware/` liegt eine eigenstaendige x86_64-UEFI-Anwendung
+(`nwos_setup.c`, ohne Betriebssystem/Bibliotheken), die beim ISO-Build zu
+`nwos-setup.efi` kompiliert und unter `/EFI/NWOS/nwos-setup.efi` abgelegt
+wird. Im UEFI-GRUB-Menue erscheint der Eintrag **NWOS Firmware Setup (UEFI)**.
+
+Das Setup bietet:
+
+- BIOS-aehnliche Statusanzeige (Firmware-Hersteller, UEFI-Version,
+  Secure-Boot-Status, RAM, Speicherbereiche),
+- NWOS-Bootoptionen: Auto-Start (Ja/Nein), Startverzoegerung 0/1/3/5/10 s,
+  bevorzugte Boot-Datei (`\EFI\NWOS\grubx64.efi`, `\EFI\NWOS\bootx64.efi`,
+  `\EFI\BOOT\BOOTX64.EFI`, `\EFI\BOOT\grubx64.efi`),
+- Speichern/Zuruecksetzen im UEFI-NVRAM (`NwosSetup`-Variable),
+- Start von NWOS per `LoadImage`/`StartImage`, Neustart, Herunterfahren und
+  Sprung ins Mainboard-UEFI per `OsIndications`,
+- optionales Debug-Log auf COM1.
+
+Details und Bauanleitung: `NWOS-OS/firmware/README.md`.
+
+**Abgrenzung:** Das ist kein Ersatz fuer das Mainboard-BIOS/UEFI und kein
+Legacy-BIOS-Bootloader. Es ist ein UEFI-Bootmanager/Setup fuer NWOS, der von
+der vorhandenen UEFI-Firmware geladen wird. Ein eigenes BIOS bzw. eine eigene
+Firmware fuer die Hardware-Initialisierung ist ein separates Firmware-Projekt
+und nicht mit einer normalen Anwendung realisierbar.
 
 ## Cardinal als NWOS-Kern
 
@@ -63,6 +92,10 @@ NWOS-OS/
     home/nwos/.bash_profile        automatischer Start der grafischen Sitzung auf tty1
     etc/systemd/system/nwos-cardinal.service  Cardinal-Kern als Systemdienst
     etc/...                        Autologin, NetworkManager, Live-Konfiguration, sudoers
+  firmware/
+    nwos_setup.c                   NWOS Firmware Setup (UEFI-Bootmanager/-Setup)
+    build-firmware.sh              baut nwos-setup.efi (clang+lld-link oder zig)
+    README.md                      Firmware-Doku und Abgrenzung
 ```
 
 Beim ISO-Build wird `NWOS-Portability/python/nwos_portable` nach
@@ -78,8 +111,9 @@ sudo bash NWOS-OS/build-iso.sh
 ```
 
 Ergebnis: `NWOS-OS.iso` und `NWOS-OS.iso.sha256` im Projektordner. Benoetigt
-werden `debootstrap`, `squashfs-tools`, `xorriso`, `mtools` und
-`grub-pc-bin`/`grub-efi-amd64-bin` (werden bei Bedarf automatisch installiert).
+werden `debootstrap`, `squashfs-tools`, `xorriso`, `mtools`, `clang`, `lld`
+und `grub-pc-bin`/`grub-efi-amd64-bin` (werden bei Bedarf automatisch
+installiert). Der Build kompiliert dabei auch `nwos-setup.efi`.
 Der Build laedt Pakete aus dem Internet und dauert je nach Leitung ca.
 10–25 Minuten; die ISO ist etwa 1,5–2,5 GB gross.
 
@@ -99,7 +133,9 @@ GitHub-Actions-Workflow `.github/workflows/dotnet-desktop.yml` die ISO im Job
 2. Ziel-PC im UEFI- oder Legacy-BIOS-Modus vom Stick starten. Bei UEFI muss
    Secure Boot deaktiviert sein (die ISO ist nicht signiert).
 3. Im Bootmenu **NWOS OS Prototype (Live)** waehlen. Bei Grafikproblemen
-   **Safe Graphics / nomodeset** testen.
+   **Safe Graphics / nomodeset** testen. Unter UEFI gibt es zusaetzlich
+   **NWOS Firmware Setup (UEFI)** fuer Auto-Start, Boot-Datei und NVRAM-
+   Einstellungen.
 4. NWOS startet automatisch als Benutzer `nwos` (Passwort `nwos`, sudo ohne
    Passwort – reiner Prototyp).
 
@@ -139,9 +175,10 @@ GitHub-Actions-Workflow `.github/workflows/dotnet-desktop.yml` die ISO im Job
 - **Erster Start benoetigt Internet** fuer Prism Launcher, Steam und
   Spiele-Downloads. Der Live-Prototyp bringt keine Spiele/Launcher-Dateien
   mit (Lizenzrecht).
-- **Kein eigenes BIOS, kein eigener Hardware-Kernel**: Das bleibt ein
-  separates Langzeitprojekt; dieser Prototyp zeigt die Machbarkeit eines
-  Windows-unabhaengigen Boots mit Linux-Kernel und NWOS-Oberflaeche. Cardinal
-  ist der KI-/Systemkern auf Anwendungsebene (Module, Berechtigungen,
-  Systemaktionen, Alice/Alya/Marc), ersetzt aber keinen Hardware-Kernel und
-  keine Treiber.
+- **Eigenes NWOS Firmware Setup, aber kein Ersatz fuer das Mainboard-BIOS**:
+  `nwos-setup.efi` ist ein UEFI-Bootmanager/Setup fuer NWOS-Einstellungen und
+  die Boot-Auswahl. Die Hardware-Firmware (BIOS/UEFI) und der Linux-Kernel
+  bleiben die des Mainboards bzw. von Debian. Ein eigenes Hardware-BIOS bzw.
+  ein eigener Kernel ist ein separates Langzeitprojekt. Cardinal ist der
+  KI-/Systemkern auf Anwendungsebene (Module, Berechtigungen, Systemaktionen,
+  Alice/Alya/Marc), ersetzt aber keinen Hardware-Kernel und keine Treiber.

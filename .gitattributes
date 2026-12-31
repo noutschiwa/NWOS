@@ -13,3 +13,6 @@ NWOS-OS/overlay/opt/nwos/launcher.py text eol=lf
 NWOS-OS/overlay/usr/local/bin/* text eol=lf
 NWOS-OS/overlay/home/nwos/.bash_profile text eol=lf
 NWOS-OS/overlay/etc/systemd/system/nwos-cardinal.service text eol=lf
+NWOS-OS/firmware/build-firmware.sh text eol=lf
+NWOS-OS/firmware/nwos_setup.c text eol=lf
+NWOS-OS/grub.cfg text eol=lf

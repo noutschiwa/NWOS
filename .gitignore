@@ -21,3 +21,10 @@ Setup.exe
 NWOS-Setup.exe
 NWOS-Portable-Desktop.exe
 
+# NWOS OS firmware/ISO build artifacts
+NWOS-OS/firmware/*.efi
+NWOS-OS/firmware/*.o
+NWOS-OS/build-iso/
+NWOS-OS.iso
+NWOS-OS.iso.sha256
+

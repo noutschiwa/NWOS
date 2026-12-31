@@ -119,7 +119,7 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends \
           debootstrap debian-archive-keyring squashfs-tools xorriso mtools dosfstools \
-          grub-pc-bin grub-efi-amd64-bin grub-common
+          grub-pc-bin grub-efi-amd64-bin grub-common clang lld
 
     - name: Build NWOS OS ISO
       run: sudo -E bash NWOS-OS/build-iso.sh
