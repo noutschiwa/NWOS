@@ -41,6 +41,7 @@ public static class BootstrapCommands
             "shell-status" => await ShowShellStatusAsync(),
             "register-shell" => await RegisterShellAsync(),
             "restore-shell" => await RestoreShellAsync(),
+            "auto-configure" => await AutoConfigureForUnattendedInstallAsync(args),
             "taskmgr-policy" => await SetTaskManagerPolicyAsync(args),
             "emergency-recover" => EmergencyRecover(args),
             "list-backups" => ListBackups(args),
@@ -359,6 +360,88 @@ public static class BootstrapCommands
         return 0;
     }
 
+    /// <summary>
+    /// Nicht-interaktive Einrichtung fuer die USB-Automatisierung: setzt den
+    /// NWOS-Login vorab (Auto-Login, Passwort oder erste Einrichtung im Login)
+    /// und aktiviert optional Boot with NWOS. Das Passwort wird bewusst nur
+    /// ueber die Umgebungsvariable NWOS_SETUP_PASSWORD gelesen, damit es nicht
+    /// in der Prozessbefehlszeile auftaucht.
+    /// </summary>
+    private static async Task<int> AutoConfigureForUnattendedInstallAsync(string[] args)
+    {
+        var mode = (ReadOption(args, "--mode") ?? "auto").Trim().ToLowerInvariant();
+        var email = ReadOption(args, "--email");
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            email = Environment.GetEnvironmentVariable("NWOS_SETUP_EMAIL");
+        }
+
+        var noBoot = args.Any(arg => arg.Equals("--no-boot", StringComparison.OrdinalIgnoreCase));
+        var bootstrapPath = ReadOption(args, "--bootstrap-exe");
+        if (string.IsNullOrWhiteSpace(bootstrapPath))
+        {
+            bootstrapPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs",
+                "NWOS",
+                "Application",
+                "NWOS.Bootstrap.Windows.exe");
+        }
+
+        var service = new BootLoginService();
+        BootLoginResult result;
+        switch (mode)
+        {
+            case "auto":
+            case "auto-login":
+                var autoEmail = string.IsNullOrWhiteSpace(email) ? "nwos@local.invalid" : email;
+                result = await service.ConfigureAutoLoginAsync(autoEmail);
+                break;
+            case "password":
+                var password = Environment.GetEnvironmentVariable("NWOS_SETUP_PASSWORD");
+                if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
+                {
+                    Console.Error.WriteLine(
+                        "Fuer --mode password werden --email (oder NWOS_SETUP_EMAIL) und NWOS_SETUP_PASSWORD benoetigt.");
+                    return 2;
+                }
+
+                result = await service.SetupPasswordAsync(email, password, password);
+                break;
+            case "prompt":
+                Console.WriteLine(
+                    "Login-Modus 'prompt': Das NWOS-Passwort wird beim ersten Start eingerichtet. " +
+                    "Boot with NWOS wird dabei nicht automatisch aktiviert.");
+                return 0;
+            default:
+                Console.Error.WriteLine("Unbekannter Login-Modus. Erwartet: auto, password, prompt");
+                return 2;
+        }
+
+        if (!result.Success)
+        {
+            Console.Error.WriteLine("NWOS-Login konnte nicht konfiguriert werden: " + result.Message);
+            return 1;
+        }
+
+        Console.WriteLine(result.Message);
+        if (noBoot)
+        {
+            Console.WriteLine("Boot with NWOS wurde nicht aktiviert (--no-boot).");
+            return 0;
+        }
+
+        var bootResult = await service.SetBootWithNwosAsync(true, bootstrapPath, CancellationToken.None);
+        if (!bootResult.Success)
+        {
+            Console.Error.WriteLine("Boot with NWOS konnte nicht aktiviert werden: " + bootResult.Message);
+            return 1;
+        }
+
+        Console.WriteLine(bootResult.Message);
+        return 0;
+    }
+
     private static Task<int> SetTaskManagerPolicyAsync(string[] args)
     {
         var action = args.Length > 1 ? args[1].Trim().ToLowerInvariant() : "status";
@@ -515,6 +598,10 @@ public static class BootstrapCommands
               nwos-bootstrap register-shell  Registriert NWOS als Windows-Shell (mit Bestätigung)
               nwos-bootstrap boot-shell      Startet NWOS als Windows-Shell (mit NWOS-Login)
               nwos-bootstrap restore-shell   Stellt explorer.exe als Shell wieder her
+              nwos-bootstrap auto-configure [--mode auto|password|prompt] [--email EMAIL]
+                                             [--bootstrap-exe PATH] [--no-boot]
+                                             Nicht-interaktive Einrichtung fuer USB-Auto-Installation;
+                                             Passwort (bei --mode password) nur ueber NWOS_SETUP_PASSWORD
               nwos-bootstrap taskmgr-policy [enable|disable|status]
                                              Setzt/entfernt die optionale Task-Manager-Richtlinie
                                              (DisableTaskMgr); enable/disable benoetigen Adminrechte

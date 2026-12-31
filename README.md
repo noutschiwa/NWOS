@@ -52,6 +52,25 @@ Alle Befehle im Download-Ordner ausführen, in dem `NWOS-Setup.exe` bzw. `Setup.
 - **Keine EXEs im Git**: `Setup.exe`, `NWOS-Setup.exe` und `NWOS-Portable-Desktop.exe` stehen in `.gitignore`; sie werden als Release-Assets veröffentlicht und nicht ins Repository eingecheckt. Die 100-MB-Grenze pro Git-Datei wird dadurch nicht berührt.
 - **Lokal bauen**: `build.bat` baut die Solution aus jedem Checkout. Für den Installer `powershell -NoProfile -ExecutionPolicy Bypass -File NWOS-Portability\python\Build-Setup.ps1 -Python python` ausführen; danach liegt `Setup.exe` im Projektordner.
 
+## USB-Auto-Installer
+
+Fuer einen PC ohne eingerichtetes Windows gibt es unter `NWOS-Portability\usb\`
+einen bootfaehigen UEFI-USB-Auto-Installer:
+
+- `New-NWOSUsb.ps1` erstellt aus einer Windows-ISO, `Setup.exe` und
+  `NWOS-USB.json` einen bootfaehigen Stick. Windows wird unbeaufsichtigt
+  installiert (Datentraeger wird geloescht), danach installiert der Stick NWOS
+  automatisch, richtet den vorab konfigurierten NWOS-Login ein und aktiviert
+  optional Boot with NWOS.
+- `Install-NWOS.cmd` auf dem Stick installiert NWOS auch auf einem bereits
+  vorhandenen Windows, ohne die Festplatte anzufassen.
+- Login-Modus (`auto`, `password`, `prompt`), Bestaetigung, Neustart und
+  Windows-Benutzer werden in `NWOS-USB.json` vorab festgelegt.
+
+Details, Sicherheitshinweise und Grenzen stehen in
+`NWOS-Portability\usb\README.md`. NWOS laeuft dabei weiterhin auf Windows als
+Basis (kein eigenes BIOS, kein eigener Kernel, keine eigenen Treiber).
+
 ## Boot with NWOS, Login und Notfall
 
 - **Passwort und E-Mail**: Das NWOS-Passwort wird nur als PBKDF2-Hash gespeichert. E-Mail-Adresse und SMTP-Passwort werden mit Windows-DPAPI (`DataProtectionScope.CurrentUser`) geschützt; der Schlüssel liegt im Windows-Benutzerschlüsselbund und wird nicht aus Benutzer-/Rechnernamen abgeleitet.

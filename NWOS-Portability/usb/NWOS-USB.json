@@ -1,0 +1,14 @@
+{
+  "LoginMode": "auto",
+  "NwosEmail": "nwos@local.invalid",
+  "NwosPassword": "",
+  "EnableBootWithNwos": true,
+  "RequireConfirmation": true,
+  "RebootAfterInstall": true,
+  "InstallDir": "",
+  "WindowsUser": "NWOS",
+  "WindowsPassword": "NWOS",
+  "WindowsImageIndex": 1,
+  "DiskNumber": 0,
+  "AutoLogonCount": 999
+}

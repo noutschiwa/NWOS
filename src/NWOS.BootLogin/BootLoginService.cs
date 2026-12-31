@@ -309,6 +309,35 @@ public sealed class BootLoginService
     }
 
     /// <summary>
+    /// Richtet Login without Password fuer eine unbeaufsichtigte Installation ein.
+    /// Die E-Mail-Adresse wird wie ueblich mit DPAPI geschuetzt gespeichert; ein
+    /// lokales NWOS-Passwort wird nicht angelegt. Fuer die automatische Anmeldung
+    /// ist eine gueltige E-Mail-Adresse erforderlich (darf fuer automatische
+    /// Installationen z. B. nwos@local.invalid sein).
+    /// </summary>
+    public async Task<BootLoginResult> ConfigureAutoLoginAsync(string? email, CancellationToken cancellationToken = default)
+    {
+        var trimmedEmail = email?.Trim();
+        if (!BootLoginStore.IsValidEmail(trimmedEmail))
+        {
+            return BootLoginResult.Fail("Bitte eine gueltige E-Mail-Adresse angeben (nur fuer die Passwortwiederherstellung).");
+        }
+
+        var state = await LoadOrFreshAsync(cancellationToken);
+        state.EmailProtected = BootLoginStore.ProtectString(trimmedEmail);
+        state.LoginWithoutPassword = true;
+        state.PasswordHash = null;
+        state.PasswordSalt = null;
+        state.FailedPasswordAttempts = 0;
+        state.PasswordLockoutUntilUtc = null;
+        state.FailedRecoveryAttempts = 0;
+        state.RecoveryLockoutUntilUtc = null;
+        ClearRecoveryCode(state);
+        await _store.SaveAsync(state, cancellationToken);
+        return BootLoginResult.Ok("Login without Password fuer die automatische Anmeldung eingerichtet.");
+    }
+
+    /// <summary>
     /// Deaktiviert Login without Password. Dabei muss sofort ein neues lokales
     /// NWOS-Passwort gesetzt werden, damit die normale Passwortanmeldung wieder
     /// funktioniert und nicht versehentlich ein Zustand ohne Passwort entsteht.
