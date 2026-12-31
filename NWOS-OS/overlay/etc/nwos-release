@@ -1,0 +1,7 @@
+PRETTY_NAME="NWOS OS Prototype 0.1 (Linux Live, Windows-kompatibel)"
+NAME="NWOS OS Prototype"
+VERSION="0.1"
+ID=nwos
+ID_LIKE=debian
+HOME_URL="https://github.com/noutschiwa/NWOS"
+NWOS_VERSION="VPT4 1.4.1.1"

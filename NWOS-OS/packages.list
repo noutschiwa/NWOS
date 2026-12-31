@@ -1,0 +1,78 @@
+# NWOS OS Prototype - Debian bookworm package selection
+# --- Live boot / base ---
+linux-image-amd64
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+sudo
+locales
+console-setup
+ca-certificates
+curl
+wget
+unzip
+p7zip-full
+cabextract
+git
+nano
+psmisc
+procps
+iproute2
+iputils-ping
+xdg-utils
+desktop-file-utils
+# --- X11 / minimal desktop ---
+xserver-xorg
+xinit
+x11-xserver-utils
+xinput
+openbox
+xterm
+pcmanfm
+zenity
+fonts-dejavu-core
+dbus-x11
+libxcb-cursor0
+libxcb-xinerama0
+libxkbcommon-x11-0
+libxcb-icccm4
+libxcb-image0
+libxcb-keysyms1
+libxcb-render-util0
+# --- NWOS launcher ---
+python3
+python3-tk
+# --- Network / Wi-Fi drivers and firmware ---
+network-manager
+rfkill
+iw
+wireless-tools
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-misc-nonfree
+# --- Graphics / audio ---
+mesa-vulkan-drivers
+libvulkan1
+vulkan-tools
+libgl1-mesa-dri
+libglx-mesa0
+libegl1
+libgles2
+mesa-utils
+alsa-utils
+libasound2
+libasound2-plugins
+pulseaudio
+libpulse0
+# --- Windows compatibility (Wine) ---
+wine
+wine32
+fonts-wine
+winetricks
+libfuse2
+# --- Linux / Windows gaming ---
+steam-installer
+openjdk-17-jre

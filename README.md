@@ -52,6 +52,22 @@ Alle Befehle im Download-Ordner ausführen, in dem `NWOS-Setup.exe` bzw. `Setup.
 - **Keine EXEs im Git**: `Setup.exe`, `NWOS-Setup.exe` und `NWOS-Portable-Desktop.exe` stehen in `.gitignore`; sie werden als Release-Assets veröffentlicht und nicht ins Repository eingecheckt. Die 100-MB-Grenze pro Git-Datei wird dadurch nicht berührt.
 - **Lokal bauen**: `build.bat` baut die Solution aus jedem Checkout. Für den Installer `powershell -NoProfile -ExecutionPolicy Bypass -File NWOS-Portability\python\Build-Setup.ps1 -Python python` ausführen; danach liegt `Setup.exe` im Projektordner.
 
+## NWOS OS Prototype (Linux, Windows-kompatibel)
+
+Unter `NWOS-OS/` liegt ein bootfaehiger Linux-Live-Prototyp (Debian 12) mit
+NWOS-Startbildschirm, der ohne Windows startet, Linux-Programme nativ
+ausfuehrt und Windows-Programme/-Spiele ueber Wine sowie Steam/Proton
+unterstuetzt. Minecraft Java laeuft nativ ueber Prism Launcher und OpenJDK.
+
+- ISO bauen: GitHub-Actions-Job `os-iso` (Artefakt `NWOS-OS-ISO` bzw.
+  Release-Asset `NWOS-OS.iso`) oder lokal auf Linux mit
+  `sudo bash NWOS-OS/build-iso.sh`.
+- Details, Kompatibilitaet und Grenzen: `NWOS-OS/README.md`.
+
+Hinweis: Der Prototyp nutzt den Linux-Kernel und Linux-Treiber (kein eigenes
+BIOS/UEFI, kein eigener Kernel); Anti-Cheat-Spiele unter Wine/Proton laufen
+oft nicht.
+
 ## USB-Auto-Installer
 
 Fuer einen PC ohne eingerichtetes Windows gibt es unter `NWOS-Portability\usb\`

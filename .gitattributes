@@ -7,3 +7,8 @@
 *.ico filter=lfs diff=lfs merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
 *.png filter=lfs diff=lfs merge=lfs -text
+NWOS-OS/build-iso.sh text eol=lf
+NWOS-OS/overlay/opt/nwos/bin/* text eol=lf
+NWOS-OS/overlay/opt/nwos/launcher.py text eol=lf
+NWOS-OS/overlay/usr/local/bin/* text eol=lf
+NWOS-OS/overlay/home/nwos/.bash_profile text eol=lf
