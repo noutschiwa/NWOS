@@ -7,6 +7,7 @@ import logging
 import os
 import platform
 from pathlib import Path
+import sys
 import webbrowser
 
 from .cardinal import (
@@ -30,10 +31,20 @@ from .web_ui import CardinalWebUi
 from .widgets import MODULE_ID as WIDGETS_MODULE_ID, WidgetsModule
 from .desktop_shell import MODULE_ID as DESKTOP_SHELL_MODULE_ID, DesktopShellModule
 from .system_center import MODULE_ID as SYSTEM_CENTER_MODULE_ID, SystemCenterModule
+from .os_core import MODULE_ID as OS_CORE_MODULE_ID, OsCoreModule
 
 
 PORTABLE_MODULE_ID = "nwos.portable"
 STATUS_MESSAGE_TYPE = "portable.status"
+
+
+def _default_data_directory() -> Path:
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NWOS"
+    data_home = os.environ.get("XDG_DATA_HOME")
+    if data_home:
+        return Path(data_home) / "nwos"
+    return Path.home() / ".local" / "share" / "nwos"
 
 
 def create_host(
@@ -51,9 +62,7 @@ def create_host(
         else os.environ.get("NWOS_ALICE_WATCHED_DIRECTORY")
     )
     effective_state_directory = (
-        state_directory
-        if state_directory is not None
-        else Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "NWOS"
+        state_directory if state_directory is not None else _default_data_directory()
     )
     alice = AliceSystemCheck(
         watched_directory=effective_watched_directory,
@@ -97,6 +106,12 @@ def create_host(
     registry.register(
         MARC_MODULE_ID,
         marc.handle_message,
+        PermissionScope.FILE_SYSTEM_READ | PermissionScope.FILE_SYSTEM_WRITE,
+    )
+    os_core = OsCoreModule()
+    registry.register(
+        OS_CORE_MODULE_ID,
+        os_core.handle_message,
         PermissionScope.FILE_SYSTEM_READ | PermissionScope.FILE_SYSTEM_WRITE,
     )
     registry.grant_external_scope(
@@ -179,12 +194,7 @@ def create_host(
 
 
 async def run_host() -> None:
-    log_directory = Path(
-        os.environ.get(
-            "LOCALAPPDATA",
-            str(Path.home() / ".local" / "share"),
-        )
-    ) / "NWOS"
+    log_directory = _default_data_directory()
     log_directory.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,

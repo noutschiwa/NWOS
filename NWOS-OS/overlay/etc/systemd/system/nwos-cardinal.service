@@ -1,0 +1,26 @@
+[Unit]
+Description=NWOS Cardinal OS Core
+Documentation=https://github.com/noutschiwa/NWOS
+After=local-fs.target NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+User=nwos
+Group=nwos
+Environment=HOME=/home/nwos
+Environment=XDG_DATA_HOME=/home/nwos/.local/share
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/nwos/lib
+Environment=NWOS_OPEN_WEB_UI=0
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/nwos/.Xauthority
+WorkingDirectory=/opt/nwos/lib
+ExecStart=/usr/bin/python3 -m nwos_portable
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

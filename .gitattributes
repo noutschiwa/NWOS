@@ -12,3 +12,4 @@ NWOS-OS/overlay/opt/nwos/bin/* text eol=lf
 NWOS-OS/overlay/opt/nwos/launcher.py text eol=lf
 NWOS-OS/overlay/usr/local/bin/* text eol=lf
 NWOS-OS/overlay/home/nwos/.bash_profile text eol=lf
+NWOS-OS/overlay/etc/systemd/system/nwos-cardinal.service text eol=lf

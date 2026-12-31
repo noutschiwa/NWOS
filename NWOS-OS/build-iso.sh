@@ -82,25 +82,31 @@ chroot "$ROOTFS" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
 echo "==> Benutzer, Locale und System konfigurieren"
 chroot "$ROOTFS" sed -i 's/^# *de_DE.UTF-8 UTF-8/de_DE.UTF-8 UTF-8/' /etc/locale.gen
 chroot "$ROOTFS" locale-gen de_DE.UTF-8
-chroot "$ROOTFS" useradd -m -s /bin/bash -G sudo,audio,video,render,input,netdev,plugdev,dialout nwos
+chroot "$ROOTFS" useradd -m -U -s /bin/bash -G sudo,audio,video,render,input,netdev,plugdev,dialout nwos
 echo 'nwos:nwos' | chroot "$ROOTFS" chpasswd
 echo "nwos" > "$ROOTFS/etc/hostname"
 printf '127.0.0.1\tlocalhost nwos\n' > "$ROOTFS/etc/hosts"
 chroot "$ROOTFS" systemctl enable NetworkManager.service
 chroot "$ROOTFS" systemctl set-default multi-user.target
 
-echo "==> NWOS-Overlay kopieren"
+echo "==> NWOS-Overlay und Cardinal-Kern kopieren"
 cp -a "$SCRIPT_DIR/overlay/." "$ROOTFS/"
+mkdir -p "$ROOTFS/opt/nwos/lib"
+cp -a "$REPO_ROOT/NWOS-Portability/python/nwos_portable" "$ROOTFS/opt/nwos/lib/nwos_portable"
+find "$ROOTFS/opt/nwos/lib" -type d -name '__pycache__' -exec rm -rf {} +
 find "$ROOTFS/opt/nwos" "$ROOTFS/usr/local/bin/nwos-session" "$ROOTFS/home/nwos/.bash_profile" \
     "$ROOTFS/etc/sudoers.d/nwos" "$ROOTFS/etc/live/config.conf.d/nwos.conf" \
     "$ROOTFS/etc/systemd/system/getty@tty1.service.d/autologin.conf" \
+    "$ROOTFS/etc/systemd/system/nwos-cardinal.service" \
     "$ROOTFS/etc/default/locale" "$ROOTFS/etc/nwos-release" \
     -type f -exec sed -i 's/\r$//' {} +
 
 chmod 0755 "$ROOTFS/usr/local/bin/nwos-session" "$ROOTFS/opt/nwos/launcher.py"
 chmod 0755 "$ROOTFS/opt/nwos/bin/"*
+chmod -R a+rX "$ROOTFS/opt/nwos/lib"
 chmod 0440 "$ROOTFS/etc/sudoers.d/nwos"
 chown root:root "$ROOTFS/etc/sudoers.d/nwos"
+chroot "$ROOTFS" systemctl enable nwos-cardinal.service
 NWOS_UID="$(chroot "$ROOTFS" id -u nwos)"
 NWOS_GID="$(chroot "$ROOTFS" id -g nwos)"
 chown -R "$NWOS_UID:$NWOS_GID" "$ROOTFS/home/nwos"

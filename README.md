@@ -59,6 +59,12 @@ NWOS-Startbildschirm, der ohne Windows startet, Linux-Programme nativ
 ausfuehrt und Windows-Programme/-Spiele ueber Wine sowie Steam/Proton
 unterstuetzt. Minecraft Java laeuft nativ ueber Prism Launcher und OpenJDK.
 
+Der vorhandene Cardinal-Kern (`NWOS-Portability/python/nwos_portable`) laeuft
+darin als Systemdienst `nwos-cardinal.service` und ist der NWOS-Systemkern:
+Der Launcher steuert WLAN, App-/Spielstart, Energie und Systemstatus ueber
+das authentifizierte Cardinal-Modul `nwos.os`; Alice/Alya/Marc bleiben als
+Cardinal-Module verfuegbar.
+
 - ISO bauen: GitHub-Actions-Job `os-iso` (Artefakt `NWOS-OS-ISO` bzw.
   Release-Asset `NWOS-OS.iso`) oder lokal auf Linux mit
   `sudo bash NWOS-OS/build-iso.sh`.

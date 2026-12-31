@@ -7,6 +7,8 @@ Steam/Proton, and Minecraft Java through Prism Launcher.
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import platform
 import shutil
@@ -26,6 +28,13 @@ except Exception as error:  # pragma: no cover - depends on system Tk
 NWOS_VERSION = "VPT4 1.4.1.1"
 BIN_DIR = Path("/opt/nwos/bin")
 LOG_PATH = Path("/tmp/nwos-launcher.log")
+CARDINAL_LIB_DIR = Path("/opt/nwos/lib")
+CARDINAL_TARGET = "nwos.os"
+CARDINAL_HOST = "127.0.0.1"
+CARDINAL_PORT = 47631
+
+if CARDINAL_LIB_DIR.is_dir() and str(CARDINAL_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(CARDINAL_LIB_DIR))
 
 BG = "#05070d"
 PANEL = "#0d1424"
@@ -59,6 +68,61 @@ def run_detached(args: list[str], *, sudo: bool = False) -> None:
         )
     except OSError as error:
         messagebox.showerror("NWOS", f"Programm konnte nicht gestartet werden:\n{command[0]}\n\n{error}")
+
+
+def cardinal_call(message_type: str, payload: dict | None = None, *, timeout: float = 30.0) -> dict | None:
+    """Sends an authenticated request to the Cardinal OS core.
+
+    Returns the JSON object from the Cardinal response, or None when the core
+    is not reachable or rejects the request. Callers fall back to local
+    commands in that case so the live prototype stays usable.
+    """
+    try:
+        from nwos_portable import (
+            CardinalIpcClient,
+            ModuleMessage,
+            ModuleMessageOutcome,
+            PermissionScope,
+            load_or_create_secret,
+        )
+    except Exception as error:
+        log(f"cardinal import failed: {error}")
+        return None
+    try:
+        client = CardinalIpcClient(
+            CARDINAL_HOST,
+            CARDINAL_PORT,
+            load_or_create_secret(),
+            connect_timeout=2.5,
+            request_timeout=timeout,
+        )
+        message = ModuleMessage.create(
+            "nwos.oslauncher",
+            CARDINAL_TARGET,
+            message_type,
+            json.dumps(payload or {}, separators=(",", ":")),
+            PermissionScope.NONE,
+        )
+
+        async def send():
+            return await client.send(message)
+
+        result = asyncio.run(send())
+    except Exception as error:
+        log(f"cardinal call {message_type} failed: {error}")
+        return None
+    if result.outcome != ModuleMessageOutcome.DELIVERED or result.response is None:
+        log(
+            f"cardinal call {message_type} rejected: "
+            f"outcome={result.outcome} reason={result.reason}"
+        )
+        return None
+    try:
+        data = json.loads(result.response.payload_json)
+    except Exception as error:
+        log(f"cardinal call {message_type} returned invalid JSON: {error}")
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def parse_nmcli_wifi(output: str) -> list[tuple[str, str]]:
@@ -103,9 +167,12 @@ class NwosLauncher(tk.Tk):
 
         self.clock_label = tk.Label(self, bg=BG, fg=TEXT, font=("DejaVu Sans", 13, "bold"))
         self.network_label = tk.Label(self, bg=BG, fg=MUTED, font=("DejaVu Sans", 10))
+        self.core_label: tk.Label | None = None
+        self._core_connected = False
         self._wifi_window: WifiWindow | None = None
         self._build_layout()
         self._update_clock()
+        self._refresh_core_status()
         self._refresh_network_status()
         self.after(1500, self._maybe_prompt_wifi)
         self.protocol("WM_DELETE_WINDOW", lambda: None)
@@ -129,6 +196,14 @@ class NwosLauncher(tk.Tk):
             fg=MUTED,
             font=("DejaVu Sans", 11),
         ).pack(anchor="w")
+        self.core_label = tk.Label(
+            brand,
+            text="Cardinal-Kern: verbinde ...",
+            bg=BG,
+            fg=MUTED,
+            font=("DejaVu Sans", 10),
+        )
+        self.core_label.pack(anchor="w", pady=(6, 0))
         self.clock_label.pack(side="right")
 
         content = tk.Frame(self, bg=BG, padx=48, pady=8)
@@ -140,13 +215,13 @@ class NwosLauncher(tk.Tk):
 
         tiles = [
             ("Minecraft", "Java Edition · Prism Launcher", self._launch_minecraft),
-            ("Steam", "Linux- & Windows-Spiele (Proton)", lambda: run_detached([str(BIN_DIR / "nwos-steam")])),
+            ("Steam", "Linux- & Windows-Spiele (Proton)", self._launch_steam),
             ("Windows-App", "EXE mit Wine starten", self._launch_windows_exe),
-            ("Dateien", "Dateimanager (PCManFM)", lambda: run_detached(["pcmanfm"])),
-            ("Terminal", "xterm", lambda: run_detached(["xterm"])),
+            ("Dateien", "Dateimanager (PCManFM)", self._launch_files),
+            ("Terminal", "xterm", self._launch_terminal),
             ("WLAN", "Netzwerk einrichten (NetworkManager)", self._open_wifi),
             ("System", "Über diesen NWOS-Prototyp", self._show_system_info),
-            ("Wine-Konfiguration", "Windows-Umgebung einrichten", lambda: run_detached(["winetricks", "--gui"])),
+            ("Wine-Konfiguration", "Windows-Umgebung einrichten", self._launch_winecfg),
         ]
         for index, (title, subtitle, command) in enumerate(tiles):
             row, column = divmod(index, 4)
@@ -240,27 +315,62 @@ class NwosLauncher(tk.Tk):
         self.clock_label.configure(text=f"{weekdays[now.weekday()]}, {now:%d.%m.%Y}  {now:%H:%M}")
         self.after(1000, self._update_clock)
 
+    def _refresh_core_status(self) -> None:
+        def worker() -> None:
+            status = cardinal_call("os.getStatus", timeout=8)
+            self.after(0, lambda: self._apply_core_status(status))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.after(15000, self._refresh_core_status)
+
+    def _apply_core_status(self, status: dict | None) -> None:
+        if self.core_label is None:
+            return
+        try:
+            if status and status.get("core"):
+                self._core_connected = True
+                self.core_label.configure(
+                    text=f"Cardinal-Kern: verbunden · Linux-Kernel {status.get('kernel', '?')}",
+                    fg=SUCCESS,
+                )
+            else:
+                self._core_connected = False
+                self.core_label.configure(
+                    text="Cardinal-Kern: nicht erreichbar (lokaler Fallback)",
+                    fg=DANGER,
+                )
+        except tk.TclError:
+            pass
+
     def _refresh_network_status(self) -> None:
         def worker() -> None:
             text = "Netzwerk: unbekannt"
-            try:
-                result = subprocess.run(
-                    ["nmcli", "-t", "-f", "STATE", "general"],
-                    capture_output=True,
-                    text=True,
-                    timeout=8,
-                    check=False,
-                )
-                state = result.stdout.strip()
-                connected = self._nmcli_connection_name()
-                if state.startswith("connected") and connected:
-                    text = f"Netzwerk: verbunden ({connected})"
-                elif state.startswith("connected"):
-                    text = "Netzwerk: verbunden"
+            status = cardinal_call("os.wifiStatus", timeout=8)
+            if status is not None and status.get("available"):
+                if status.get("connected"):
+                    connected = str(status.get("connection") or "")
+                    text = f"Netzwerk: verbunden ({connected})" if connected else "Netzwerk: verbunden"
                 else:
                     text = "Netzwerk: nicht verbunden – WLAN-Kachel öffnen"
-            except (OSError, subprocess.SubprocessError):
-                text = "Netzwerk: nmcli nicht verfügbar"
+            else:
+                try:
+                    result = subprocess.run(
+                        ["nmcli", "-t", "-f", "STATE", "general"],
+                        capture_output=True,
+                        text=True,
+                        timeout=8,
+                        check=False,
+                    )
+                    state = result.stdout.strip()
+                    connected = self._nmcli_connection_name()
+                    if state.startswith("connected") and connected:
+                        text = f"Netzwerk: verbunden ({connected})"
+                    elif state.startswith("connected"):
+                        text = "Netzwerk: verbunden"
+                    else:
+                        text = "Netzwerk: nicht verbunden – WLAN-Kachel öffnen"
+                except (OSError, subprocess.SubprocessError):
+                    text = "Netzwerk: nmcli nicht verfügbar"
             self.after(0, lambda: self.network_label.configure(text=text))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -284,8 +394,35 @@ class NwosLauncher(tk.Tk):
                 return name
         return ""
 
+    def _launch_via_core(self, application: str, fallback: list[str], *, path: str | None = None) -> None:
+        """Starts an application through the Cardinal OS core, falling back locally."""
+        def worker() -> None:
+            payload: dict[str, str] = {"application": application}
+            if path:
+                payload["path"] = path
+            result = cardinal_call("os.launch", payload, timeout=15)
+            if result is not None and result.get("pid") is not None:
+                log(f"cardinal launched {application}: pid={result.get('pid')}")
+                return
+            log(f"cardinal launch failed for {application}; using local fallback")
+            self.after(0, lambda: run_detached(fallback))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def _launch_minecraft(self) -> None:
-        run_detached([str(BIN_DIR / "nwos-prism")])
+        self._launch_via_core("minecraft", [str(BIN_DIR / "nwos-prism")])
+
+    def _launch_steam(self) -> None:
+        self._launch_via_core("steam", [str(BIN_DIR / "nwos-steam")])
+
+    def _launch_files(self) -> None:
+        self._launch_via_core("files", ["pcmanfm"])
+
+    def _launch_terminal(self) -> None:
+        self._launch_via_core("terminal", ["xterm"])
+
+    def _launch_winecfg(self) -> None:
+        self._launch_via_core("winecfg", ["winetricks", "--gui"])
 
     def _launch_windows_exe(self) -> None:
         path = filedialog.askopenfilename(
@@ -295,7 +432,11 @@ class NwosLauncher(tk.Tk):
         if not path:
             return
         log(f"windows exe: {path}")
-        run_detached([str(BIN_DIR / "nwos-windows-exe"), path])
+        self._launch_via_core(
+            "windows-exe",
+            [str(BIN_DIR / "nwos-windows-exe"), path],
+            path=path,
+        )
 
     def _open_wifi(self) -> None:
         if self._wifi_window is not None and self._wifi_window.winfo_exists():
@@ -306,19 +447,23 @@ class NwosLauncher(tk.Tk):
     def _maybe_prompt_wifi(self) -> None:
         """Fragt beim ersten Start automatisch nach WLAN, wenn keine Verbindung besteht."""
         def worker() -> None:
-            state = ""
-            try:
-                result = subprocess.run(
-                    ["nmcli", "-t", "-f", "STATE", "general"],
-                    capture_output=True,
-                    text=True,
-                    timeout=8,
-                    check=False,
-                )
-                state = result.stdout.strip()
-            except (OSError, subprocess.SubprocessError):
-                pass
-            if not state.startswith("connected"):
+            connected = False
+            status = cardinal_call("os.wifiStatus", timeout=8)
+            if status is not None and status.get("available"):
+                connected = bool(status.get("connected"))
+            else:
+                try:
+                    result = subprocess.run(
+                        ["nmcli", "-t", "-f", "STATE", "general"],
+                        capture_output=True,
+                        text=True,
+                        timeout=8,
+                        check=False,
+                    )
+                    connected = result.stdout.strip().startswith("connected")
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            if not connected:
                 self.after(0, self._open_wifi)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -330,11 +475,37 @@ class NwosLauncher(tk.Tk):
                 release = handle.read().strip()
         except OSError:
             release = "NWOS OS Prototype"
+
+        def worker() -> None:
+            status = cardinal_call("os.getStatus", timeout=8)
+            self.after(0, lambda: self._show_system_info_dialog(release, kernel, status))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_system_info_dialog(self, release: str, kernel: str, status: dict | None) -> None:
+        if status and status.get("core"):
+            core_text = (
+                f"Cardinal-Kern: verbunden ({status.get('core')}, "
+                f"Modul {status.get('moduleId')})"
+            )
+            network = status.get("network") if isinstance(status.get("network"), dict) else {}
+            if network.get("connected"):
+                network_text = f"Netzwerk: verbunden ({network.get('connection') or network.get('state')})"
+            else:
+                network_text = f"Netzwerk: {network.get('state') or 'nicht verbunden'}"
+        else:
+            core_text = "Cardinal-Kern: nicht erreichbar (lokaler Fallback)"
+            network_text = "Netzwerk: unbekannt"
         messagebox.showinfo(
             "Über NWOS",
             f"{release}\n"
             f"NWOS-Version: {NWOS_VERSION}\n"
-            f"Kernel: {kernel} ({platform.machine()})\n\n"
+            f"Kernel: {kernel} ({platform.machine()})\n"
+            f"{core_text}\n"
+            f"{network_text}\n\n"
+            "Der NWOS-Systemkern Cardinal verwaltet Module, Berechtigungen und\n"
+            "die Aktionen WLAN, App-Start und Energie über eine lokale,\n"
+            "authentifizierte Schnittstelle. Kernel und Treiber stammen von Debian Linux.\n\n"
             "Linux-Programme laufen nativ.\n"
             "Windows-Programme und -Spiele laufen über Wine bzw. Steam/Proton.\n"
             "Minecraft Java läuft nativ über Prism Launcher + OpenJDK.\n\n"
@@ -346,7 +517,17 @@ class NwosLauncher(tk.Tk):
         label = "herunterfahren" if action == "poweroff" else "neu starten"
         if not messagebox.askyesno("NWOS", f"PC wirklich {label}?"):
             return
-        run_detached(["systemctl", action], sudo=True)
+        core_action = "shutdown" if action == "poweroff" else "reboot"
+
+        def worker() -> None:
+            result = cardinal_call("os.power", {"action": core_action}, timeout=20)
+            if result is not None and result.get("accepted"):
+                log(f"cardinal power action accepted: {core_action}")
+                return
+            log(f"cardinal power action failed; using local fallback: {core_action}")
+            self.after(0, lambda: run_detached(["systemctl", action], sudo=True))
+
+        threading.Thread(target=worker, daemon=True).start()
 
 
 class WifiWindow(tk.Toplevel):
@@ -443,6 +624,15 @@ class WifiWindow(tk.Toplevel):
         self.status_label.configure(text="Suche Netzwerke ...", fg=MUTED)
 
         def worker() -> None:
+            result = cardinal_call("os.wifiScan", timeout=60)
+            if result is not None and isinstance(result.get("networks"), list):
+                networks = [
+                    (str(item.get("ssid", "")), str(item.get("security", "")))
+                    for item in result["networks"]
+                    if isinstance(item, dict) and str(item.get("ssid", "")).strip()
+                ]
+                self.after(0, lambda: self._apply_networks(networks))
+                return
             code, stdout, stderr = self._run_nmcli(["device", "wifi", "list", "--rescan", "yes"])
             if code != 0:
                 self.after(0, lambda: self.status_label.configure(text=f"Fehler: {(stderr or 'nmcli').strip()[:90]}", fg=DANGER))
@@ -486,6 +676,19 @@ class WifiWindow(tk.Toplevel):
             args += ["password", password]
 
         def worker() -> None:
+            result = cardinal_call(
+                "os.wifiConnect",
+                {"ssid": ssid, "password": password if needs_password else ""},
+                timeout=80,
+            )
+            if result is not None:
+                if result.get("connected"):
+                    self.after(0, lambda: self.status_label.configure(text=f"Verbunden mit {ssid}", fg=SUCCESS))
+                    self.after(0, self.master._refresh_network_status)
+                else:
+                    detail = str(result.get("detail") or "Verbindung fehlgeschlagen")
+                    self.after(0, lambda: self.status_label.configure(text=f"Fehlgeschlagen: {detail[:90]}", fg=DANGER))
+                return
             code, stdout, stderr = self._run_nmcli(args)
             message = (stdout or stderr or "").strip().splitlines()
             detail = message[-1] if message else ""

@@ -128,6 +128,12 @@ class TaskRouter:
         "systemcenter.setAutostartEnabled": PermissionScope.SYSTEM_CHANGE,
         "systemcenter.cleanTemp": PermissionScope.FILE_SYSTEM_WRITE,
         "systemcenter.optimize": PermissionScope.FILE_SYSTEM_WRITE,
+        "os.getStatus": PermissionScope.FILE_SYSTEM_READ,
+        "os.wifiStatus": PermissionScope.FILE_SYSTEM_READ,
+        "os.wifiScan": PermissionScope.FILE_SYSTEM_READ,
+        "os.wifiConnect": PermissionScope.FILE_SYSTEM_WRITE,
+        "os.launch": PermissionScope.FILE_SYSTEM_WRITE,
+        "os.power": PermissionScope.FILE_SYSTEM_WRITE,
     }
 
     def __init__(self, registry: ModuleRegistry, logger: logging.Logger | None = None) -> None:
