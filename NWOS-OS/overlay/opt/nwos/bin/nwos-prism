@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Starts Prism Launcher (Minecraft Java Edition). Downloads the official
+# Prism Launcher AppImage on first use; Minecraft itself is not bundled.
+set -euo pipefail
+
+APP_DIR="$HOME/Applications"
+APP="$APP_DIR/PrismLauncher.AppImage"
+mkdir -p "$APP_DIR"
+
+if [ ! -x "$APP" ]; then
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --info --title="Minecraft / Prism Launcher" \
+            --text="Prism Launcher wird einmalig von GitHub heruntergeladen.\n\nDanach kannst du dich mit deinem Microsoft-/Minecraft-Konto anmelden." \
+            --no-wrap >/dev/null 2>&1 &
+    fi
+
+    python3 - "$APP" <<'PY'
+import json
+import os
+import sys
+import urllib.request
+
+target = sys.argv[1]
+api = "https://api.github.com/repos/PrismLauncher/PrismLauncher/releases/latest"
+request = urllib.request.Request(api, headers={"User-Agent": "NWOS-OS-Prototype"})
+try:
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = json.load(response)
+except Exception as error:
+    print(f"GitHub-Abfrage fehlgeschlagen: {error}", file=sys.stderr)
+    raise SystemExit(1)
+
+assets = data.get("assets", [])
+
+
+def linux_appimages(require_architecture: bool) -> list[dict]:
+    matches = []
+    for asset in assets:
+        name = asset.get("name", "")
+        lowered = name.lower()
+        if not lowered.endswith(".appimage") or "linux" not in lowered:
+            continue
+        if require_architecture and "x86_64" not in lowered:
+            continue
+        matches.append(asset)
+    return matches
+
+
+candidates = linux_appimages(True) or linux_appimages(False)
+if not candidates:
+    print("Kein Linux-AppImage in den Prism-Launcher-Releases gefunden.", file=sys.stderr)
+    raise SystemExit(1)
+
+asset = candidates[0]
+url = asset["browser_download_url"]
+temporary = target + ".part"
+print(f"Lade {asset['name']} ...")
+try:
+    request = urllib.request.Request(url, headers={"User-Agent": "NWOS-OS-Prototype"})
+    with urllib.request.urlopen(request, timeout=120) as response, open(temporary, "wb") as destination:
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            destination.write(chunk)
+    os.replace(temporary, target)
+    os.chmod(target, 0o755)
+except Exception as error:
+    try:
+        os.remove(temporary)
+    except OSError:
+        pass
+    print(f"Download fehlgeschlagen: {error}", file=sys.stderr)
+    raise SystemExit(1)
+PY
+fi
+
+if [ ! -x "$APP" ]; then
+    if command -v zenity >/dev/null 2>&1; then
+        zenity --error --title="Minecraft" \
+            --text="Prism Launcher konnte nicht installiert werden.\n\nBitte Internetverbindung prüfen oder die AppImage manuell unter\n~/Applications/PrismLauncher.AppImage ablegen." \
+            --no-wrap >/dev/null 2>&1 || true
+    fi
+    exit 1
+fi
+
+exec "$APP" "$@"

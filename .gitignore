@@ -1,5 +1,7 @@
 # Build outputs
 **/bin/
+!NWOS-OS/overlay/opt/nwos/bin/
+!NWOS-OS/overlay/opt/nwos/bin/*
 **/obj/
 out/
 NWOS-Portability/python/build/

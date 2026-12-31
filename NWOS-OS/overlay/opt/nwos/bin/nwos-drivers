@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+"""NWOS driver setup CLI (uses the Cardinal/Linux driver module)."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+LIB_DIR = Path("/opt/nwos/lib")
+if LIB_DIR.is_dir() and str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+
+from nwos_portable.os_drivers import main
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

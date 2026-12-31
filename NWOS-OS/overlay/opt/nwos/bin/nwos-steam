@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Starts Steam. Steam runs native Linux games and Windows games through Proton.
+set -euo pipefail
+
+for candidate in /usr/games/steam /usr/bin/steam /usr/bin/steam-installer; do
+    if [ -x "$candidate" ]; then
+        exec "$candidate" "$@"
+    fi
+done
+
+for candidate in steam steam-installer; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        exec "$candidate" "$@"
+    fi
+done
+
+if command -v zenity >/dev/null 2>&1; then
+    zenity --error --title="Steam" \
+        --text="Steam ist nicht installiert.\n\nBitte im Terminal 'sudo apt install steam-installer' ausführen." \
+        --no-wrap >/dev/null 2>&1 || true
+fi
+exit 1

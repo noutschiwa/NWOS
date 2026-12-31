@@ -76,21 +76,59 @@ wird mit ins Live-System kopiert und beim Booten als Systemdienst
   liegt unter `~/.local/share/nwos/`. Ohne Konfiguration laeuft der Kern
   vollstaendig, nur die KI-Chat-Antworten sind dann nicht verfuegbar.
 
+## NWOS Driver Setup (Linux-Treiber)
+
+NWOS enthaelt **keine eigenen Hardware-Treiber**. Die Treiber und die
+Firmware kommen aus dem Debian-Linux-Kernel bzw. den mitgelieferten
+Firmware-Paketen. Der Dienst `nwos-drivers.service` laeuft beim Booten vor
+Launcher und Cardinal und:
+
+- erkennt PCI- und USB-Geraete ueber `/sys` (Grafik, Ethernet, WLAN, Audio,
+  Speicher/NVMe/SATA, USB-Controller, Bluetooth, USB-Geraete),
+- laedt fuer Geräte ohne gebundenes Modul passende Linux-Kernel-Module per
+  `modprobe` (z. B. `i915`, `amdgpu`, `nouveau`, `iwlwifi`, `r8169`,
+  `ath10k_pci`, `rtw88_pci`, `nvme`, `ahci`, `snd_hda_intel`, `btusb`),
+- schreibt den Status nach `/run/nwos/drivers.json`,
+- zeigt fehlende Geraete mit Paket-Hinweis (z. B. `firmware-iwlwifi`,
+  `firmware-realtek`, `nvidia-driver`) an.
+
+Im Launcher gibt es dafuer die Kachel **Treiber** (Status ueber Cardinal
+`os.driversStatus`) und die Systeminfo zeigt die Trefferquote. In einer
+Konsole:
+
+```bash
+nwos-drivers            # Hardware scannen und Textstatus ausgeben
+nwos-drivers --json     # JSON fuer Skripte
+nwos-drivers --status   # gespeicherten Boot-Status lesen
+sudo nwos-drivers --apply --write-status
+```
+
+**Grenzen:** Ein universeller Treiber fuer alle Modelle ist nicht moeglich.
+Ein Betriebssystem kann Hardware nur ansprechen, wenn der Kernel ein
+passendes Modul und die noetige Firmware kennt. NWOS automatisiert deshalb
+das Erkennen, Laden und Pruefen der vorhandenen Linux-Treiber; fehlt dem
+Kernel ein Treiber, hilft nur ein passendes Kernel-Modul oder Firmware-Paket
+(z. B. proprietärer NVIDIA-Treiber, der nicht im Live-Image enthalten ist).
+Das ist bewusst ehrlich: eine einfache Zusatzdatei kann fehlende
+Hardware-Unterstuetzung nicht ersetzen.
+
 ## Aufbau
 
 ```
 NWOS-OS/
   build-iso.sh        baut die Hybrid-ISO (BIOS + UEFI) mit debootstrap/mksquashfs/grub-mkrescue
   packages.list       Debian-Paketliste (Xorg, Openbox, NetworkManager, Firmware, Wine, Steam, OpenJDK, ...)
-  grub.cfg            Bootmenu (Live, Safe Graphics/nomodeset, Debug)
+  grub.cfg            Bootmenu (Live, Safe Graphics/nomodeset, Debug, Firmware Setup)
   overlay/
     opt/nwos/launcher.py           NWOS-Startbildschirm (Tkinter, Vollbild, Cardinal-Client)
     opt/nwos/bin/nwos-prism        Minecraft-Java-Launcher (Prism Launcher AppImage, Download beim ersten Start)
     opt/nwos/bin/nwos-steam        Steam-Start (Linux + Windows-Spiele via Proton)
     opt/nwos/bin/nwos-windows-exe  beliebige Windows-EXE mit Wine starten
+    opt/nwos/bin/nwos-drivers      NWOS Driver Setup (Hardware erkennen, Kernel-Module laden)
     usr/local/bin/nwos-session     X11-Session (Openbox + NWOS-Launcher)
     home/nwos/.bash_profile        automatischer Start der grafischen Sitzung auf tty1
     etc/systemd/system/nwos-cardinal.service  Cardinal-Kern als Systemdienst
+    etc/systemd/system/nwos-drivers.service   Treiber-Setup beim Booten
     etc/...                        Autologin, NetworkManager, Live-Konfiguration, sudoers
   firmware/
     nwos_setup.c                   NWOS Firmware Setup (UEFI-Bootmanager/-Setup)
@@ -99,8 +137,8 @@ NWOS-OS/
 ```
 
 Beim ISO-Build wird `NWOS-Portability/python/nwos_portable` nach
-`/opt/nwos/lib/nwos_portable` kopiert und der Dienst `nwos-cardinal.service`
-aktiviert.
+`/opt/nwos/lib/nwos_portable` kopiert und die Dienste
+`nwos-cardinal.service` sowie `nwos-drivers.service` werden aktiviert.
 
 ## ISO bauen
 
@@ -154,10 +192,12 @@ GitHub-Actions-Workflow `.github/workflows/dotnet-desktop.yml` die ISO im Job
   `nmcli`, aufgerufen ueber Cardinal `os.wifiScan`/`os.wifiConnect`).
   WLAN-Firmware fuer Intel, Realtek, Atheros und Broadcom ist im Image
   enthalten.
-- **Dateien**, **Terminal**, **System**, **Neu starten**, **Herunterfahren** –
-  App-Start und Energie laufen ueber Cardinal (`os.launch`, `os.power`), die
-  Systeminfo zeigt den Cardinal-Status an. Im Kopf des Launchers steht, ob der
-  Cardinal-Kern verbunden ist.
+- **Dateien**, **Terminal**, **System**, **Treiber**, **Neu starten**,
+  **Herunterfahren** – App-Start und Energie laufen ueber Cardinal
+  (`os.launch`, `os.power`), die Systeminfo zeigt den Cardinal-Status an. Die
+  Kachel **Treiber** zeigt ueber `os.driversStatus`, wie viele PCI-/USB-Geraete
+  einen Linux-Kernel-Treiber haben und welche offen sind. Im Kopf des
+  Launchers steht, ob der Cardinal-Kern verbunden ist.
 
 ## Kompatibilitaet & Grenzen
 
@@ -167,7 +207,9 @@ GitHub-Actions-Workflow `.github/workflows/dotnet-desktop.yml` die ISO im Job
   nativ; Minecraft Bedrock ist unter Wine nicht garantiert.
 - **Grafiktreiber**: Mesa/OpenGL/Vulkan fuer Intel/AMD und Nouveau fuer
   NVIDIA sind enthalten. Die proprietären NVIDIA-Treiber sind nicht
-  mitgeliefert; fuer aktuelle Spiele ggf. nachinstallieren.
+  mitgeliefert; fuer aktuelle Spiele ggf. nachinstallieren. Das NWOS Driver
+  Setup laedt passende Kernel-Module automatisch, ersetzt aber keine fehlende
+  Hardware-Unterstuetzung im Linux-Kernel.
 - **Kein Installer auf Festplatte**: Die ISO ist ein Live-System. Daten
   bleiben nur mit einem Persistenz-Datentraeger erhalten: eine Partition mit
   Label `persistence` anlegen und dort `persistence.conf` mit `/home` (oder

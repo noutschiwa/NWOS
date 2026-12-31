@@ -175,6 +175,34 @@ class OsCoreModuleTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
 
+    async def test_drivers_status_reads_saved_status_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            status_path = Path(directory) / "drivers.json"
+            status_path.write_text(
+                json.dumps(
+                    {
+                        "kernel": "6.1.0-test",
+                        "summary": {"total": 3, "bound": 3, "missing": 0},
+                        "devices": [],
+                        "missing": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            module = OsCoreModule(driver_status_path=status_path)
+            response = await module.handle_message(
+                ModuleMessage.create(
+                    "nwos.oslauncher",
+                    MODULE_ID,
+                    "os.driversStatus",
+                    "{}",
+                )
+            )
+            payload = json.loads(response.payload_json)
+            self.assertTrue(payload["available"])
+            self.assertEqual(3, payload["summary"]["bound"])
+            self.assertEqual("6.1.0-test", payload["kernel"])
+
     async def test_host_exposes_os_core_over_authenticated_ipc(self) -> None:
         logger = logging.getLogger(f"{__name__}.silent")
         logger.addHandler(logging.NullHandler())

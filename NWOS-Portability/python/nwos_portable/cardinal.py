@@ -134,6 +134,7 @@ class TaskRouter:
         "os.wifiConnect": PermissionScope.FILE_SYSTEM_WRITE,
         "os.launch": PermissionScope.FILE_SYSTEM_WRITE,
         "os.power": PermissionScope.FILE_SYSTEM_WRITE,
+        "os.driversStatus": PermissionScope.FILE_SYSTEM_READ,
     }
 
     def __init__(self, registry: ModuleRegistry, logger: logging.Logger | None = None) -> None:

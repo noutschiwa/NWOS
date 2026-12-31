@@ -1,0 +1,13 @@
+[Unit]
+Description=NWOS driver setup (load Linux kernel modules)
+After=local-fs.target systemd-udevd.service
+Before=nwos-cardinal.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nwos/bin/nwos-drivers --apply --write-status
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,9 @@ git
 nano
 psmisc
 procps
+kmod
+pciutils
+usbutils
 iproute2
 iputils-ping
 xdg-utils

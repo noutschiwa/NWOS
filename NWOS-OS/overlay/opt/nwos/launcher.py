@@ -208,9 +208,9 @@ class NwosLauncher(tk.Tk):
 
         content = tk.Frame(self, bg=BG, padx=48, pady=8)
         content.pack(fill="both", expand=True)
-        for column in range(4):
+        for column in range(3):
             content.grid_columnconfigure(column, weight=1, uniform="tile")
-        for row in range(2):
+        for row in range(3):
             content.grid_rowconfigure(row, weight=1, uniform="tile")
 
         tiles = [
@@ -221,6 +221,7 @@ class NwosLauncher(tk.Tk):
             ("Terminal", "xterm", self._launch_terminal),
             ("WLAN", "Netzwerk einrichten (NetworkManager)", self._open_wifi),
             ("System", "Über diesen NWOS-Prototyp", self._show_system_info),
+            ("Treiber", "Hardware & Linux-Kernel-Module", self._show_driver_info),
             ("Wine-Konfiguration", "Windows-Umgebung einrichten", self._launch_winecfg),
         ]
         for index, (title, subtitle, command) in enumerate(tiles):
@@ -482,7 +483,76 @@ class NwosLauncher(tk.Tk):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _show_driver_info(self) -> None:
+        def worker() -> None:
+            status = cardinal_call("os.driversStatus", timeout=8)
+            if status is None or not status.get("available"):
+                try:
+                    completed = subprocess.run(
+                        [str(BIN_DIR / "nwos-drivers"), "--json"],
+                        capture_output=True,
+                        text=True,
+                        timeout=25,
+                        check=False,
+                    )
+                    if completed.returncode == 0:
+                        parsed = json.loads(completed.stdout)
+                        if isinstance(parsed, dict):
+                            status = parsed
+                except (OSError, subprocess.SubprocessError, ValueError):
+                    status = None
+            self.after(0, lambda: self._show_driver_dialog(status))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_driver_dialog(self, status: dict | None) -> None:
+        if not status or not status.get("available"):
+            messagebox.showinfo(
+                "NWOS Treiber",
+                "Treiberstatus ist noch nicht verfügbar.\n\n"
+                "Der Dienst nwos-drivers.service erzeugt ihn beim Start.\n"
+                "In einer Konsole prüft `nwos-drivers` die Hardware erneut.",
+            )
+            return
+        summary = status.get("summary") if isinstance(status.get("summary"), dict) else {}
+        missing = status.get("missing") if isinstance(status.get("missing"), list) else []
+        lines = [
+            f"Linux-Kernel: {status.get('kernel', '?')}",
+            (
+                f"Geräte: {summary.get('total', 0)} erkannt · "
+                f"{summary.get('bound', 0)} mit Kernel-Treiber · "
+                f"{summary.get('missing', 0)} offen"
+            ),
+            "",
+        ]
+        if missing:
+            lines.append("Offene Geräte:")
+            for device in missing[:14]:
+                if not isinstance(device, dict):
+                    continue
+                hint = str(device.get("packageHint") or "kein passendes Kernel-Modul gebunden")
+                lines.append(
+                    f"• {device.get('name', 'Gerät')} "
+                    f"({device.get('vendor', '?')}:{device.get('device', '?')}) – {hint}"
+                )
+            if len(missing) > 14:
+                lines.append(f"… und {len(missing) - 14} weitere")
+            lines.append("")
+        else:
+            lines.append("Alle erkannten Geräte haben einen Linux-Kernel-Treiber.")
+            lines.append("")
+        lines.append(
+            "NWOS lädt beim Start passende Linux-Kernel-Module und Firmware\n"
+            "(Dienst nwos-drivers.service). Die Treiber stammen aus dem\n"
+            "Debian-Linux-Kernel – NWOS enthält keine eigenen Hardware-Treiber.\n"
+            "Hardware, für die der Kernel keinen Treiber/Firmware enthält, kann\n"
+            "nicht durch eine einfache Zusatzdatei unterstützt werden; dafür\n"
+            "wird ein passendes Kernel-Modul oder Firmware-Paket benötigt."
+        )
+        messagebox.showinfo("NWOS Treiber", "\n".join(lines))
+
     def _show_system_info_dialog(self, release: str, kernel: str, status: dict | None) -> None:
+        drivers_text = "Treiber: Status nicht verfügbar"
         if status and status.get("core"):
             core_text = (
                 f"Cardinal-Kern: verbunden ({status.get('core')}, "
@@ -493,6 +563,13 @@ class NwosLauncher(tk.Tk):
                 network_text = f"Netzwerk: verbunden ({network.get('connection') or network.get('state')})"
             else:
                 network_text = f"Netzwerk: {network.get('state') or 'nicht verbunden'}"
+            drivers = status.get("drivers") if isinstance(status.get("drivers"), dict) else {}
+            summary = drivers.get("summary") if isinstance(drivers.get("summary"), dict) else {}
+            if drivers.get("available") and summary:
+                drivers_text = (
+                    f"Treiber: {summary.get('bound', 0)}/{summary.get('total', 0)} Geräte "
+                    f"mit Kernel-Treiber ({summary.get('missing', 0)} offen)"
+                )
         else:
             core_text = "Cardinal-Kern: nicht erreichbar (lokaler Fallback)"
             network_text = "Netzwerk: unbekannt"
@@ -502,10 +579,12 @@ class NwosLauncher(tk.Tk):
             f"NWOS-Version: {NWOS_VERSION}\n"
             f"Kernel: {kernel} ({platform.machine()})\n"
             f"{core_text}\n"
-            f"{network_text}\n\n"
+            f"{network_text}\n"
+            f"{drivers_text}\n\n"
             "Der NWOS-Systemkern Cardinal verwaltet Module, Berechtigungen und\n"
             "die Aktionen WLAN, App-Start und Energie über eine lokale,\n"
-            "authentifizierte Schnittstelle. Kernel und Treiber stammen von Debian Linux.\n\n"
+            "authentifizierte Schnittstelle. Kernel und Treiber stammen von Debian Linux;\n"
+            "NWOS lädt passende Kernel-Module beim Start automatisch.\n\n"
             "Linux-Programme laufen nativ.\n"
             "Windows-Programme und -Spiele laufen über Wine bzw. Steam/Proton.\n"
             "Minecraft Java läuft nativ über Prism Launcher + OpenJDK.\n\n"

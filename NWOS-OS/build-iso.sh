@@ -100,6 +100,7 @@ find "$ROOTFS/opt/nwos" "$ROOTFS/usr/local/bin/nwos-session" "$ROOTFS/home/nwos/
     "$ROOTFS/etc/sudoers.d/nwos" "$ROOTFS/etc/live/config.conf.d/nwos.conf" \
     "$ROOTFS/etc/systemd/system/getty@tty1.service.d/autologin.conf" \
     "$ROOTFS/etc/systemd/system/nwos-cardinal.service" \
+    "$ROOTFS/etc/systemd/system/nwos-drivers.service" \
     "$ROOTFS/etc/default/locale" "$ROOTFS/etc/nwos-release" \
     -type f -exec sed -i 's/\r$//' {} +
 
@@ -109,6 +110,7 @@ chmod -R a+rX "$ROOTFS/opt/nwos/lib"
 chmod 0440 "$ROOTFS/etc/sudoers.d/nwos"
 chown root:root "$ROOTFS/etc/sudoers.d/nwos"
 chroot "$ROOTFS" systemctl enable nwos-cardinal.service
+chroot "$ROOTFS" systemctl enable nwos-drivers.service
 NWOS_UID="$(chroot "$ROOTFS" id -u nwos)"
 NWOS_GID="$(chroot "$ROOTFS" id -g nwos)"
 chown -R "$NWOS_UID:$NWOS_GID" "$ROOTFS/home/nwos"

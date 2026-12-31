@@ -72,6 +72,10 @@ Cardinal-Module verfuegbar.
   eigenstaendige UEFI-Anwendung mit BIOS-aehnlichem Setup-Menue,
   Auto-Start/Verzoegerung/Boot-Datei im UEFI-NVRAM und Boot-Auswahl; im
   UEFI-GRUB-Menue als **NWOS Firmware Setup (UEFI)** startbar.
+- **NWOS Driver Setup** (`nwos-drivers.service` + Kachel **Treiber**):
+  erkennt PCI-/USB-Hardware, laedt passende Linux-Kernel-Module per `modprobe`
+  und meldet offene Geraete samt Firmware-Hinweis. Eigene Hardware-Treiber
+  enthaelt NWOS nicht; Treiber und Firmware kommen vom Debian-Kernel.
 - Details, Kompatibilitaet und Grenzen: `NWOS-OS/README.md`.
 
 Hinweis: Der Prototyp nutzt den Linux-Kernel und Linux-Treiber. Das NWOS

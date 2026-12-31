@@ -13,6 +13,8 @@ from typing import Any, Callable, Sequence
 from uuid import uuid4
 
 from .contracts import ModuleMessage, PermissionScope
+from .os_drivers import STATUS_PATH as DRIVER_STATUS_PATH
+from .os_drivers import read_driver_status
 
 
 MODULE_ID = "nwos.os"
@@ -158,9 +160,11 @@ class OsCoreModule:
         *,
         runner: CommandRunner | None = None,
         spawner: ProcessSpawner | None = None,
+        driver_status_path: Path | None = None,
     ) -> None:
         self._runner = runner or _run_command
         self._spawner = spawner or _spawn_detached
+        self._driver_status_path = driver_status_path or DRIVER_STATUS_PATH
 
     async def handle_message(self, message: ModuleMessage) -> ModuleMessage:
         payload = self._parse_object(message.payload_json)
@@ -187,6 +191,8 @@ class OsCoreModule:
             action = self._required_string(payload, "action")
             accepted = await asyncio.to_thread(self._power, action)
             result = {"action": action, "accepted": accepted}
+        elif message.message_type == "os.driversStatus":
+            result = await asyncio.to_thread(self._drivers_status)
         else:
             raise NotImplementedError(
                 f"Unbekannter MessageType {message.message_type!r} für {MODULE_ID}."
@@ -213,9 +219,13 @@ class OsCoreModule:
             "platform": platform.platform(),
             "display": os.environ.get("DISPLAY", ""),
             "network": self._wifi_status(),
-            "capabilities": ["wifi", "launch", "power", "system-status"],
+            "drivers": self._drivers_status(),
+            "capabilities": ["wifi", "launch", "power", "system-status", "drivers"],
             "capturedAt": datetime.now(timezone.utc).isoformat(),
         }
+
+    def _drivers_status(self) -> dict[str, Any]:
+        return read_driver_status(self._driver_status_path)
 
     def _wifi_status(self) -> dict[str, Any]:
         code, stdout, stderr = self._runner(
